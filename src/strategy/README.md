@@ -9,4 +9,4 @@ c++ -std=c++20 -Wall -Wextra -Werror -pedantic -Isrc/strategy src/strategy/tests
 /tmp/frontline-faction-test
 ```
 
-The equivalent standalone source compiled and passed using GCC 14.2.0. Full OpenTTD build, integration and regression tests remain pending. Migrate these assertions to the existing engine test harness and register source files in CMake once the baseline is verified.
+The standalone source compiled and passed using GCC 14.2.0 with the flags above; the tested files matched the GitHub blob hashes. Catch2 equivalents are registered in src/tests/CMakeLists.txt. Run the full engine build and CTest after establishing the baseline in issue #3; the new Catch2 tests have not yet been compiled or run. Runtime integration and regression testing remain pending.
