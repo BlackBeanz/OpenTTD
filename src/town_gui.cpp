@@ -370,7 +370,7 @@ static DropDownList GetFrontlineColourList()
 {
 	DropDownList list;
 	for (Colours colour : EnumRange(Colours::End)) {
-		list.push_back(MakeDropDownListIconItem(SPR_SQUARE, GetColourPalette(colour), STR_COLOUR_DARK_BLUE + to_underlying(colour), colour));
+		list.push_back(MakeDropDownListStringItem(STR_COLOUR_DARK_BLUE + to_underlying(colour), colour));
 	}
 	return list;
 }
@@ -807,7 +807,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 			EndContainer(),
 			NWidget(NWID_HORIZONTAL),
 				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FACTION_COLOUR), SetToolTip(STR_FRONTLINE_COLOUR_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
-				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_CAPITAL), SetToolTip(STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_CAPITAL), SetStringTip(STR_FRONTLINE_CAPITAL_NONE, STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
@@ -1045,7 +1045,8 @@ public:
 						DrawSprite(icon, PAL_NONE, icon_x, tr.top + (this->resize.step_height - icon_size.height) / 2);
 					}
 
-					DrawSprite(SPR_SQUARE, GetColourPalette(GetFrontlineTownColour(t)), square_x, tr.top + (this->resize.step_height - square_size.height) / 2);
+					const int square_y = tr.top + (this->resize.step_height - square_size.height) / 2;
+					GfxFillRect(square_x, square_y, square_x + square_size.width - 1, square_y + square_size.height - 1, GetColourGradient(GetFrontlineTownColour(t), Shade::Normal));
 					DrawString(tr.left, tr.right, tr.top + (this->resize.step_height - GetCharacterHeight(FontSize::Normal)) / 2, GetTownString(t, t->cache.population));
 
 					tr.top += this->resize.step_height;
