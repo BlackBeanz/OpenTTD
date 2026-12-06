@@ -301,12 +301,21 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (s.faction != this.faction || s.capital != this.capital ||
 				!(s.town in this.anchors) || AITown.GetFactionID(s.town) != this.faction) return;
 		local engine = this.FindBusEngine();
-		if (engine == null) return;
+		if (engine == null) { AILog.Info("Pilot bus: no suitable passenger engine available."); return; }
 		local cargo = AIEngine.GetCargoType(engine);
 		if (!AIVehicle.IsValidVehicle(s.bus) && AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
-		if (!this.EnsureFacility("capital_stop", this.anchors[root], this.capital, cargo, false)) return;
-		if (!this.EnsureFacility("town_stop", this.anchors[s.town], AITown.GetLocation(s.town), cargo, false)) return;
-		if (!this.EnsureFacility("depot", this.anchors[root], this.capital, cargo, true)) return;
+		if (!this.EnsureFacility("capital_stop", this.anchors[root], this.capital, cargo, false)) {
+			AILog.Info("Pilot bus: capital stop blocked or deferred.");
+			return;
+		}
+		if (!this.EnsureFacility("town_stop", this.anchors[s.town], AITown.GetLocation(s.town), cargo, false)) {
+			AILog.Info("Pilot bus: destination stop blocked or deferred.");
+			return;
+		}
+		if (!this.EnsureFacility("depot", this.anchors[root], this.capital, cargo, true)) {
+			AILog.Info("Pilot bus: depot blocked or deferred.");
+			return;
+		}
 		if (AIStation.GetStationID(s.capital_stop) == AIStation.GetStationID(s.town_stop)) return;
 		local roads = this.RoadComponent(this.FacilityFront(s.depot, true), null, 0, 8000);
 		if (!(this.FacilityFront(s.capital_stop, false) in roads) || !(this.FacilityFront(s.town_stop, false) in roads)) {
@@ -317,11 +326,11 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (!AIVehicle.IsValidVehicle(s.bus)) {
 			/* Recover a parked, unordered passenger bus if a save occurred
 			 * during the purchase command. The AI uses this dedicated depot. */
-			foreach (vehicle, unused in AIVehicleList_Depot(s.depot)) {
+			foreach (vehicle, unused in AIVehicleList()) {
 				if (!AIVehicle.IsValidVehicle(vehicle) || AIVehicle.GetVehicleType(vehicle) != AIVehicle.VT_ROAD ||
-						!AIVehicle.IsStoppedInDepot(vehicle) || AIOrder.GetOrderCount(vehicle) != 0) continue;
+						!AIVehicle.IsStoppedInDepot(vehicle) || AIVehicle.GetLocation(vehicle) != s.depot || AIOrder.GetOrderCount(vehicle) != 0) continue;
 				local existing_engine = AIVehicle.GetEngineType(vehicle);
-				if (AIEngine.IsValidEngine(existing_engine) &&
+				if (AIEngine.IsValidEngine(existing_engine) && AICargo.IsValidCargo(AIEngine.GetCargoType(existing_engine)) &&
 						AICargo.HasCargoClass(AIEngine.GetCargoType(existing_engine), AICargo.CC_PASSENGERS)) {
 					s.bus = vehicle;
 					break;
@@ -334,7 +343,7 @@ class FrontlineRoadNetworkAI extends AIController {
 			if (!AIVehicle.IsValidVehicle(s.bus)) return;
 		}
 		local count = AIOrder.GetOrderCount(s.bus);
-		if (count > 2) return;
+		if (count < 0 || count > 2) return;
 		if (count >= 1 && AIStation.GetStationID(AIOrder.GetOrderDestination(s.bus, 0)) != AIStation.GetStationID(s.capital_stop)) return;
 		if (count == 2 && AIStation.GetStationID(AIOrder.GetOrderDestination(s.bus, 1)) != AIStation.GetStationID(s.town_stop)) return;
 		if (count == 0 && !AIOrder.AppendOrder(s.bus, s.capital_stop, AIOrder.OF_NONE)) return;
