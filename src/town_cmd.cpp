@@ -3384,10 +3384,7 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	auto &catalog = frontline::_faction_catalog;
 	auto id = static_cast<frontline::FactionID>(faction_id);
 	const auto *record = catalog.Find(id);
-	if (record == nullptr) return CMD_ERROR;
-	for (uint32_t amount : record->stockpile) {
-		if (amount != 0) return CMD_ERROR;
-	}
+	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile)) return CMD_ERROR;
 	for (const Town *town : Town::Iterate()) {
 		if (town->political_faction == id) return CMD_ERROR;
 	}
