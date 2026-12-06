@@ -5,6 +5,7 @@
 #include "../stdafx.h"
 #include "../3rdparty/catch2/catch.hpp"
 #include "../strategy/faction.h"
+#include "../core/format.hpp"
 
 #include "../safeguards.h"
 
@@ -131,7 +132,7 @@ TEST_CASE("Frontline dynamic catalog - bounded capacity")
 	FactionCatalog catalog;
 	for (int i = 1; i <= FactionCatalog::MAX_FACTIONS; ++i) {
 		REQUIRE(catalog.FreeID() == static_cast<FactionID>(i));
-		REQUIRE(catalog.Insert(static_cast<FactionID>(i), "Faction " + std::to_string(i)));
+		REQUIRE(catalog.Insert(static_cast<FactionID>(i), fmt::format("Faction {}", i)));
 	}
 	CHECK_FALSE(catalog.FreeID().has_value());
 	CHECK(catalog.Records().size() == FactionCatalog::MAX_FACTIONS);
