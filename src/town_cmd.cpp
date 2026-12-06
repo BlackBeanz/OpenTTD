@@ -3509,6 +3509,7 @@ void AdvanceFrontlineTownTransitions()
 		if (target == nullptr) continue;
 		ChangeTownPoliticalFaction(target, id);
 		catalog.ResetFrontTransitionProgress(id);
+		AddTileNewsItem(GetEncodedString(STR_FRONTLINE_TOWN_TRANSITION_NEWS, target->index, record.name), NewsType::General, target->xy);
 	}
 }
 
