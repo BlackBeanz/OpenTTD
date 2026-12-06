@@ -127,5 +127,78 @@ constexpr bool DebitStockpile(Stockpile &stock, Resource resource, uint32_t amou
 	return true;
 }
 
+/** Last completed economy month, including civilian and production inputs. */
+struct MonthlyResourceReport {
+	Stockpile demand{};
+	Stockpile consumed{};
+	uint32_t equipment_produced = 0;
+	bool completed = false;
+};
+
+constexpr uint32_t PopulationDemand(uint64_t population, uint32_t people_per_unit)
+{
+	const uint64_t amount = population / people_per_unit + (population % people_per_unit != 0);
+	return amount > MAX_STOCKPILE ? MAX_STOCKPILE : static_cast<uint32_t>(amount);
+}
+
+constexpr uint32_t ConsumeUpTo(Stockpile &stock, Resource resource, uint32_t demand)
+{
+	const auto i = static_cast<uint8_t>(resource);
+	const uint32_t used = demand < stock[i] ? demand : stock[i];
+	stock[i] -= used;
+	return used;
+}
+
+/** Civilian demand precedes equipment production; whole batches only. */
+constexpr MonthlyResourceReport RunResourceMonth(Stockpile &stock, uint64_t population, const std::array<bool, RESOURCE_COUNT> &available)
+{
+	MonthlyResourceReport report{};
+	report.completed = true;
+	const auto civilian = [&](Resource resource, uint32_t ratio) {
+		const auto i = static_cast<uint8_t>(resource);
+		if (!available[i]) return;
+		report.demand[i] = PopulationDemand(population, ratio);
+		report.consumed[i] = ConsumeUpTo(stock, resource, report.demand[i]);
+	};
+	civilian(Resource::Food, 100);
+	civilian(Resource::Fuel, 500);
+	civilian(Resource::Coal, 250);
+
+	constexpr auto fuel = static_cast<uint8_t>(Resource::Fuel);
+	constexpr auto steel = static_cast<uint8_t>(Resource::Steel);
+	constexpr auto supplies = static_cast<uint8_t>(Resource::IndustrialSupplies);
+	constexpr auto equipment = static_cast<uint8_t>(Resource::Equipment);
+	/* A production target is limited by population, recipe inputs, and output headroom. */
+	const uint32_t target = PopulationDemand(population, 1000);
+	uint32_t batches = target;
+	const auto limit = [&](uint32_t bound) { if (bound < batches) batches = bound; };
+	limit(stock[steel] / 2);
+	limit(stock[supplies]);
+	limit(stock[fuel]);
+	limit(MAX_STOCKPILE - stock[equipment]);
+	report.demand[steel] = target > MAX_STOCKPILE / 2 ? MAX_STOCKPILE : target * 2;
+	report.demand[supplies] = target;
+	const uint64_t fuel_demand = static_cast<uint64_t>(report.demand[fuel]) + target;
+	report.demand[fuel] = fuel_demand > MAX_STOCKPILE ? MAX_STOCKPILE : static_cast<uint32_t>(fuel_demand);
+	stock[steel] -= batches * 2;
+	stock[supplies] -= batches;
+	stock[fuel] -= batches;
+	stock[equipment] += batches;
+	report.consumed[steel] = batches * 2;
+	report.consumed[supplies] = batches;
+	report.consumed[fuel] += batches;
+	report.equipment_produced = batches;
+	return report;
+}
+
+constexpr bool ValidMonthlyReport(const MonthlyResourceReport &report)
+{
+	if (!ValidStockpile(report.demand) || !ValidStockpile(report.consumed) || report.equipment_produced > MAX_STOCKPILE) return false;
+	for (uint8_t i = 0; i < RESOURCE_COUNT; ++i) {
+		if (report.consumed[i] > report.demand[i]) return false;
+	}
+	return report.completed || (EmptyStockpile(report.demand) && EmptyStockpile(report.consumed) && report.equipment_produced == 0);
+}
+
 } // namespace frontline
 #endif
