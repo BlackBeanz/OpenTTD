@@ -3815,8 +3815,8 @@ STR_FRONTLINE_FACTION_NEW_TOOLTIP                               :{BLACK}Create a
 STR_FRONTLINE_FACTION_RENAME                                    :{BLACK}Rename faction
 STR_FRONTLINE_FACTION_RENAME_TOOLTIP                            :{BLACK}Rename the selected faction
 STR_FRONTLINE_FACTION_DELETE                                    :{BLACK}Delete faction
-STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns, warehouses or resource reserves
-STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; reassign towns and warehouses and clear resource reserves first
+STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns, warehouses, active front or resource reserves
+STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; clear its front and reserves and reassign towns and warehouses first
 STR_FRONTLINE_FACTION_NAME_ERROR                                :Cannot create or rename faction; choose a unique valid name
 STR_FRONTLINE_TOWN_CAPITAL_FACTION                              :{BLACK}Capital of: {ORANGE}{RAW_STRING}
 STR_FRONTLINE_CAPITAL_BUTTON                                    :{BLACK}Capital
@@ -3846,6 +3846,14 @@ STR_FRONTLINE_MONTH_NONE                                        :{BLACK}No compl
 STR_FRONTLINE_OUTPUT_NONE                                       :{BLACK}Equipment produced: --
 STR_FRONTLINE_MONTH_USAGE                                       :{BLACK}Last month: used {COMMA} / {COMMA}, unmet {COMMA}
 STR_FRONTLINE_MONTH_OUTPUT                                      :{BLACK}Equipment produced last month: {COMMA}
+STR_FRONTLINE_FRONT_NONE                                        :No campaign front
+STR_FRONTLINE_FRONT_PARTNER                                     :Front: {RAW_STRING}
+STR_FRONTLINE_FRONT_TOOLTIP                                     :{BLACK}Choose or remove the paired campaign front in the scenario editor
+STR_FRONTLINE_FRONT_PENDING                                     :Pending
+STR_FRONTLINE_FRONT_SCORE                                       :{COMMA}/{COMMA}
+STR_FRONTLINE_FRONT_STATUS                                      :{BLACK}Last front supply: {RAW_STRING}; other side: {RAW_STRING}
+STR_FRONTLINE_FRONT_STATUS_NONE                                 :{BLACK}No active front
+STR_FRONTLINE_FRONT_ERROR                                       :Cannot configure campaign front; remove existing pairings first
 STR_FRONTLINE_WAREHOUSE_NONE                                    :No strategic warehouse
 STR_FRONTLINE_WAREHOUSE_FACTION                                 :Warehouse: {RAW_STRING}
 STR_FRONTLINE_WAREHOUSE_ALL                                     :All strategic resources
