@@ -210,7 +210,7 @@ constexpr uint8_t RunFrontMonth(Stockpile &stock)
 	constexpr auto supplies = static_cast<uint8_t>(Resource::IndustrialSupplies);
 	constexpr auto equipment = static_cast<uint8_t>(Resource::Equipment);
 	uint32_t packages = FRONT_MONTHLY_PACKAGES;
-	for (auto index : {fuel, supplies, equipment}) {
+	for (auto index : std::array{fuel, supplies, equipment}) {
 		if (stock[index] < packages) packages = stock[index];
 	}
 	stock[fuel] -= packages;
