@@ -35,6 +35,7 @@
 #include "townname_func.h"
 #include "core/backup_type.hpp"
 #include "core/geometry_func.hpp"
+#include "core/format.hpp"
 #include "core/string_consumer.hpp"
 #include "genworld.h"
 #include "fios.h"
@@ -1210,7 +1211,7 @@ public:
 				const auto *record = frontline::_faction_catalog.Find(id);
 				if (record == nullptr) return;
 				this->resource_query = std::make_pair(id, this->resource_selected);
-				ShowQueryString(std::to_string(record->stockpile[this->resource_selected]), STR_FRONTLINE_RESOURCE_EDIT, 11, this, CS_NUMERAL, {});
+				ShowQueryString(fmt::format("{}", record->stockpile[this->resource_selected]), STR_FRONTLINE_RESOURCE_EDIT, 11, this, CS_NUMERAL, {});
 				break;
 			}
 
