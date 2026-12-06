@@ -124,7 +124,6 @@ Town::~Town()
 	if (CleaningPool()) return;
 
 	frontline::_faction_catalog.ClearCapitalForTown(this->index.base());
-	InvalidateWindowClassesData(WindowClass::TownView);
 
 	/* Delete town authority window
 	 * and remove from list of sorted towns */
