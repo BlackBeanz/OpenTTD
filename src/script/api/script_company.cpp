@@ -13,6 +13,7 @@
 #include "script_companymode.hpp"
 #include "../../company_func.h"
 #include "../../company_base.h"
+#include "../../town.h"
 #include "../../company_manager_face.h"
 #include "../../economy_func.h"
 #include "../../object_type.h"
@@ -312,6 +313,17 @@
 
 	TileIndex loc = ::Company::Get(ScriptCompany::FromScriptCompanyID(company))->location_of_HQ;
 	return (loc == 0) ? INVALID_TILE : loc;
+}
+
+/* static */ TileIndex ScriptCompany::GetFactionCapital(ScriptCompany::CompanyID company)
+{
+	company = ResolveCompanyID(company);
+	if (company == ScriptCompany::COMPANY_INVALID) return INVALID_TILE;
+	const auto *c = ::Company::Get(ScriptCompany::FromScriptCompanyID(company));
+	const auto *record = frontline::_faction_catalog.Find(c->political_faction);
+	if (record == nullptr || record->capital == frontline::NO_CAPITAL) return INVALID_TILE;
+	const auto *capital = Town::GetIfValid(TownID(record->capital));
+	return capital == nullptr || capital->political_faction != c->political_faction ? INVALID_TILE : capital->xy;
 }
 
 /* static */ bool ScriptCompany::SetAutoRenewStatus(bool autorenew)
