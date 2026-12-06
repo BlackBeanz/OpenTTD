@@ -358,6 +358,7 @@ static const SaveLoad _town_desc[] = {
 	SaveLoad::Variable<VarFileType::Bool>("larger_town", SLE_OBJECT_ADDRESS(Town, larger_town), SaveLoadVersion::Cities),
 	SaveLoad::Variable<VarFileType::U8>("layout", SLE_OBJECT_ADDRESS(Town, layout), SaveLoadVersion::RoadLayoutPerTown),
 	SaveLoad::Variable<VarFileType::U64>("valid_history", SLE_OBJECT_ADDRESS(Town, valid_history), SaveLoadVersion::TownSupplyHistory),
+	SaveLoad::Variable<VarFileType::U16>("political_faction", SLE_OBJECT_ADDRESS(Town, political_faction), SaveLoadVersion::FrontlineTownAffiliation),
 
 	SaveLoad::ReferenceVector<SLRefType::Storage>("psa_list", SLE_OBJECT_ADDRESS(Town, psa_list), SaveLoadVersion::PersistentStoragePool),
 
@@ -394,6 +395,8 @@ struct CITYChunkHandler : ChunkHandler {
 		while ((index = SlIterateArray()) != -1) {
 			Town *t = Town::CreateAtIndex(TownID(index));
 			SlObject(t, slt);
+
+			if (!frontline::IsPrototypeFaction(t->political_faction)) SlErrorCorrupt("Invalid Frontline town faction");
 
 			if (IsSavegameVersionBefore(SaveLoadVersion::ScriptTownGrowth)) {
 				/* Passengers and mail were always treated as slots 0 and 2 in older saves. */
