@@ -54,6 +54,7 @@
 #include "ai/ai.hpp"
 #include "game/game.hpp"
 #include "town_cmd.h"
+#include "network/network.h"
 #include "landscape_cmd.h"
 #include "road_cmd.h"
 #include "terraform_cmd.h"
