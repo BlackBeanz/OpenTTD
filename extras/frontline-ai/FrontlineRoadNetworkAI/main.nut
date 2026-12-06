@@ -438,8 +438,10 @@ class FrontlineRoadNetworkAI extends AIController {
 			for (local dy = -8; dy <= 8; dy++) {
 				if (abs(dx) + abs(dy) > 8) continue;
 				local site = this.Offset(centre, dx, dy);
-				if (!AIMap.IsValidTile(site) || excluded.find(site) != null ||
-						this.IsRoad(site) || !this.Candidate(site)) continue;
+				if (!AIMap.IsValidTile(site) || this.IsRoad(site) || !this.Candidate(site)) continue;
+				local reserved = false;
+				foreach (tile in excluded) if (tile == site) { reserved = true; break; }
+				if (reserved) continue;
 				if (kind == 0 && AITile.GetCargoProduction(site, cargo, 1, 1, radius) <= 0) continue;
 				if (kind == 1 && AITile.GetCargoAcceptance(site, cargo, 1, 1, radius) >= 8) continue;
 				foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -572,6 +574,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
 				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) return;
 		if (!AIVehicle.IsValidVehicle(f.vehicle)) {
+			if (f.vehicle != -1 && !f.purchase_pending) return;
 			if (f.purchase_pending) {
 				/* Save during a yielding purchase: recover exactly one matching
 				 * unordered vehicle in the dedicated depot, otherwise defer. */
@@ -589,7 +592,8 @@ class FrontlineRoadNetworkAI extends AIController {
 				if (!this.FreightEligible(f) || engine == null ||
 						AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
 				f.purchase_pending = true;
-				f.vehicle = AIVehicle.BuildVehicle(f.depot.tile, engine);
+				local vehicle = AIVehicle.BuildVehicle(f.depot.tile, engine);
+				f.vehicle = AIVehicle.IsValidVehicle(vehicle) ? vehicle : -1;
 				f.purchase_pending = false;
 			}
 		}
@@ -608,7 +612,8 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
 				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo) || AIOrder.GetOrderCount(f.vehicle) != 2) return;
 		if (AIVehicle.IsStoppedInDepot(f.vehicle) && !AIVehicle.StartStopVehicle(f.vehicle)) return;
-		if (AIVehicle.GetState(f.vehicle) == AIVehicle.VS_STOPPED) return;
+		local state = AIVehicle.GetState(f.vehicle);
+		if (state == AIVehicle.VS_STOPPED || state == AIVehicle.VS_CRASHED || state == AIVehicle.VS_INVALID) return;
 		f.complete = true;
 		AILog.Info("Freight pilot launched: coal to faction warehouse.");
 	}
