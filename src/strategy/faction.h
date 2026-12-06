@@ -307,6 +307,23 @@ private:
 
 extern FactionCatalog _faction_catalog;
 
+/** Additional political permission; never overrides ordinary ownership and rating checks.
+ * Foreign claimed territory can be closed, open, or conditional on local opinion.
+ */
+enum class ConstructionPolicy : uint8_t { Lenient, Tolerant, Hostile, Permissive };
+
+constexpr bool AllowsPoliticalConstruction(FactionID company, FactionID territory, ConstructionPolicy policy, int rating)
+{
+	if (company == FactionID::Neutral || territory == FactionID::Neutral || company == territory) return true;
+	switch (policy) {
+		case ConstructionPolicy::Permissive: return true;
+		case ConstructionPolicy::Lenient: return rating >= 200;
+		case ConstructionPolicy::Tolerant: return rating >= 400;
+		case ConstructionPolicy::Hostile: return false;
+	}
+	return false;
+}
+
 /** Standalone prototype key; the engine adapter must validate live TownIDs. */
 enum class TownKey : std::uint16_t {};
 
