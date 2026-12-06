@@ -20,6 +20,9 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_SCROLLBAR,        ///< Scrollbar for the town list.
 	WID_TD_WORLD_POPULATION, ///< World or filtered population.
 	WID_TD_FACTION_FILTER, ///< Filter towns by political faction.
+	WID_TD_FACTION_NEW, ///< Create a named faction.
+	WID_TD_FACTION_RENAME, ///< Rename selected faction.
+	WID_TD_FACTION_DELETE, ///< Delete selected empty faction.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */
