@@ -140,3 +140,46 @@ TEST_CASE("Frontline dynamic catalog - bounded capacity")
 	CHECK(catalog.Contains(FactionID::Neutral));
 	CHECK(catalog.FreeID() == FactionID{1});
 }
+
+TEST_CASE("Frontline faction identity - colour and capital defaults")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	REQUIRE(catalog.Find(FactionID::NorthernFederation) != nullptr);
+	REQUIRE(catalog.Find(FactionID::SouthernRepublic) != nullptr);
+	CHECK(catalog.Find(FactionID::NorthernFederation)->colour == 8);
+	CHECK(catalog.Find(FactionID::SouthernRepublic)->colour == 4);
+	CHECK(catalog.Find(FactionID::NorthernFederation)->capital == NO_CAPITAL);
+	REQUIRE(catalog.Insert(FactionID{3}, "Western Union"));
+	CHECK(catalog.Find(FactionID{3})->colour == 14);
+	CHECK(catalog.Find(FactionID{3})->capital == NO_CAPITAL);
+	CHECK_FALSE(catalog.SetColour(FactionID::Neutral, 3));
+	CHECK_FALSE(catalog.SetColour(FactionID{3}, FACTION_COLOUR_COUNT));
+	REQUIRE(catalog.SetColour(FactionID{3}, 11));
+	CHECK(catalog.Find(FactionID{3})->colour == 11);
+	REQUIRE(catalog.Rename(FactionID{3}, "Western Alliance"));
+	CHECK(catalog.Find(FactionID{3})->colour == 11);
+}
+
+TEST_CASE("Frontline faction identity - capital lifecycle")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	CHECK_FALSE(catalog.SetCapital(FactionID::Neutral, 12));
+	CHECK_FALSE(catalog.SetCapital(FactionID{3}, 12));
+	REQUIRE(catalog.SetCapital(FactionID::NorthernFederation, 0));
+	CHECK(catalog.Find(FactionID::NorthernFederation)->capital == 0);
+	REQUIRE(catalog.SetCapital(FactionID::NorthernFederation, 12));
+	REQUIRE(catalog.SetCapital(FactionID::SouthernRepublic, 15));
+	CHECK_FALSE(catalog.ClearCapitalForTown(0));
+	CHECK_FALSE(catalog.ClearCapitalForTown(NO_CAPITAL));
+	CHECK(catalog.ClearCapitalForTown(12));
+	CHECK(catalog.Find(FactionID::NorthernFederation)->capital == NO_CAPITAL);
+	CHECK(catalog.Find(FactionID::SouthernRepublic)->capital == 15);
+	REQUIRE(catalog.SetCapital(FactionID::SouthernRepublic, NO_CAPITAL));
+	CHECK(catalog.Find(FactionID::SouthernRepublic)->capital == NO_CAPITAL);
+	catalog.Reset();
+	CHECK(catalog.Find(FactionID::NorthernFederation)->capital == NO_CAPITAL);
+}
