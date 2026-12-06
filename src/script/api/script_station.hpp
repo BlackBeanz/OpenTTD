@@ -268,6 +268,32 @@ public:
 	static TownID GetNearestTown(StationID station_id);
 
 	/**
+	 * Get the explicit strategic receiver of a station, independent of its town.
+	 * @param station_id The station to inspect.
+	 * @return Faction ID, 0 for no active warehouse, or -1 for an invalid station.
+	 */
+	static SQInteger GetWarehouseFactionID(StationID station_id);
+
+	/**
+	 * Check whether the warehouse accepts the cargo under strategic resource rules.
+	 * Ordinary industry acceptance takes precedence at final delivery.
+	 * @param station_id The station to inspect.
+	 * @param cargo_type The cargo to check.
+	 * @return True if the warehouse accepts the cargo.
+	 */
+	static bool WarehouseAcceptsCargo(StationID station_id, CargoType cargo_type);
+
+	/**
+	 * Designate an owned freight station as an all-resource warehouse for the
+	 * calling company's current faction, using the existing offline command.
+	 * An existing warehouse for another faction is not overwritten.
+	 * An existing warehouse for the same faction keeps its resource filter.
+	 * @param station_id The owned freight station to designate.
+	 * @return True if designated or already assigned to the current faction.
+	 */
+	static bool DesignateFactionWarehouse(StationID station_id);
+
+	/**
 	 * Get the open/closed state of an airport.
 	 * @param station_id The airport to look at.
 	 * @pre IsValidStation(station_id).
