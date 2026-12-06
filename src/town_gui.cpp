@@ -797,7 +797,7 @@ private:
 			this->towns.reserve(Town::GetNumItems());
 
 			for (const Town *t : Town::Iterate()) {
-				if (this->faction_filter != 0 && static_cast<int>(t->political_faction) + 1 != this->faction_filter) continue;
+				if (!frontline::MatchesPrototypeFactionFilter(t->political_faction, this->faction_filter)) continue;
 				if (this->string_filter.IsEmpty()) {
 					this->towns.push_back(t);
 					continue;
