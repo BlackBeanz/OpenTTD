@@ -3801,6 +3801,15 @@ STR_FRONTLINE_FACTION_NORTHERN                                  :Northern Federa
 STR_FRONTLINE_FACTION_SOUTHERN                                  :Southern Republic
 STR_FRONTLINE_FACTION_FILTER_TOOLTIP                            :{BLACK}Filter towns by political affiliation
 STR_FRONTLINE_LISTED_POPULATION                                 :{BLACK}Listed towns: {COMMA}  Population: {COMMA}
+STR_FRONTLINE_TOWN_NAMED_FACTION                                :{BLACK}Faction: {ORANGE}{RAW_STRING}
+STR_FRONTLINE_FACTION_NEW                                       :{BLACK}New faction
+STR_FRONTLINE_FACTION_NEW_TOOLTIP                               :{BLACK}Create a faction in this scenario
+STR_FRONTLINE_FACTION_RENAME                                    :{BLACK}Rename faction
+STR_FRONTLINE_FACTION_RENAME_TOOLTIP                            :{BLACK}Rename the selected faction
+STR_FRONTLINE_FACTION_DELETE                                    :{BLACK}Delete faction
+STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns
+STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; reassign all its towns first
+STR_FRONTLINE_FACTION_NAME_ERROR                                :Cannot create or rename faction; choose a unique valid name
 STR_TOWN_VIEW_CARGO_LAST_MONTH_MAX                              :{BLACK}{CARGO_LIST} last month: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_LAST_MINUTE_MAX                             :{BLACK}{CARGO_LIST} last minute: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_FOR_TOWNGROWTH                              :{BLACK}Cargo needed for town growth:

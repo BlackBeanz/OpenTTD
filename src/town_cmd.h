@@ -28,6 +28,9 @@ CommandCost CmdTownSetText(DoCommandFlags flags, TownID town_id, const EncodedSt
 CommandCost CmdExpandTown(DoCommandFlags flags, TownID town_id, uint32_t grow_amount, TownExpandModes modes);
 CommandCost CmdDeleteTown(DoCommandFlags flags, TownID town_id);
 CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t faction_id);
+CommandCost CmdCreateFaction(DoCommandFlags flags, const std::string &name);
+CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const std::string &name);
+CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id);
 CommandCost CmdPlaceHouse(DoCommandFlags flags, TileIndex tile, HouseID house, bool house_protected, bool replace);
 CommandCost CmdPlaceHouseArea(DoCommandFlags flags, TileIndex tile, TileIndex start_tile, HouseID house, bool is_protected, bool replace, bool diagonal);
 
@@ -41,6 +44,9 @@ DEF_CMD_TRAIT(Commands::TownSetText, CmdTownSetText, CommandFlags({CommandFlag::
 DEF_CMD_TRAIT(Commands::ExpandTown, CmdExpandTown, CommandFlags({CommandFlag::Deity}), CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::DeleteTown, CmdDeleteTown, CommandFlags({CommandFlag::Offline}), CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::SetTownFaction, CmdSetTownFaction, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::CreateFaction, CmdCreateFaction, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::RenameFaction, CmdRenameFaction, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::DeleteFaction, CmdDeleteFaction, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::PlaceHouse, CmdPlaceHouse, CommandFlags({CommandFlag::Deity}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::PlaceHouseArea, CmdPlaceHouseArea, CommandFlags({ CommandFlag::Deity }), CommandType::OtherManagement)
 

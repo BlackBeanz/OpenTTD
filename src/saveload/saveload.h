@@ -426,6 +426,7 @@ enum class SaveLoadVersion : uint16_t {
 	EngineRenewsOwnership, ///< Saveload version: 369, GitHub pull request: 16186\n Engine renews are now owned by company or group instead of a pool.
 
 	FrontlineTownAffiliation, ///< Fork-local saveload version: 370. Persist town political affiliation.
+	FrontlineFactionCatalog, ///< Fork-local saveload version: 371. Persist faction records.
 
 	MaxVersion, ///< Highest possible saveload version.
 };

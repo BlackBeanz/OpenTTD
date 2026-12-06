@@ -3264,6 +3264,10 @@ static SaveLoadResult DoLoad(std::shared_ptr<LoadFilter> reader, bool load_check
 	} else {
 		/* Load chunks and resolve references */
 		SlLoadChunks();
+		if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineFactionCatalog) && !frontline::_faction_catalog.WasLoaded()) SlErrorCorrupt("Missing faction catalog");
+		for (const Town *town : Town::Iterate()) {
+			if (!frontline::_faction_catalog.Contains(town->political_faction)) SlErrorCorrupt("Invalid Frontline town faction");
+		}
 		SlFixPointers();
 	}
 

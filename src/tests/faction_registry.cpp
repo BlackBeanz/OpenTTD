@@ -24,17 +24,18 @@ TEST_CASE("Frontline faction registry - prototype roster")
 TEST_CASE("Frontline faction registry - directory filtering")
 {
 	using namespace frontline;
-	CHECK(MatchesPrototypeFactionFilter(FactionID::Neutral, 0));
-	CHECK(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 0));
-	CHECK(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 0));
-	CHECK(MatchesPrototypeFactionFilter(FactionID::Neutral, 1));
-	CHECK(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 2));
-	CHECK(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 3));
-	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::Neutral, 2));
-	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 3));
-	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 1));
-	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID{3}, 4));
-	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::Neutral, -1));
+	CHECK(MatchesFactionFilter(FactionID::Neutral, 0));
+	CHECK(MatchesFactionFilter(FactionID::NorthernFederation, 0));
+	CHECK(MatchesFactionFilter(FactionID::SouthernRepublic, 0));
+	CHECK(MatchesFactionFilter(FactionID::Neutral, 1));
+	CHECK(MatchesFactionFilter(FactionID::NorthernFederation, 2));
+	CHECK(MatchesFactionFilter(FactionID::SouthernRepublic, 3));
+	CHECK_FALSE(MatchesFactionFilter(FactionID::Neutral, 2));
+	CHECK_FALSE(MatchesFactionFilter(FactionID::NorthernFederation, 3));
+	CHECK_FALSE(MatchesFactionFilter(FactionID::SouthernRepublic, 1));
+	CHECK(MatchesFactionFilter(FactionID{3}, 4));
+	CHECK(MatchesFactionFilter(FactionID{64}, 65));
+	CHECK_FALSE(MatchesFactionFilter(FactionID::Neutral, -1));
 }
 
 TEST_CASE("Frontline faction registry - faction identity")
@@ -88,4 +89,54 @@ TEST_CASE("Frontline faction registry - town lifecycle")
 	CHECK_FALSE(registry.GetAffiliation(town).has_value());
 	REQUIRE(registry.AddTown(town));
 	CHECK(registry.GetAffiliation(town).value() == FactionID::Neutral);
+}
+
+TEST_CASE("Frontline dynamic catalog - validation and lifecycle")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	CHECK(catalog.Contains(FactionID::Neutral));
+	CHECK(catalog.Find(FactionID::Neutral) == nullptr);
+	REQUIRE(catalog.Find(FactionID::NorthernFederation) != nullptr);
+	CHECK(catalog.Find(FactionID::NorthernFederation)->name == "Northern Federation");
+	CHECK(catalog.FreeID() == FactionID{3});
+	CHECK_FALSE(catalog.Insert(FactionID::Neutral, "Invalid"));
+	CHECK_FALSE(catalog.Insert(FactionID{65}, "Invalid"));
+	CHECK_FALSE(catalog.Insert(FactionID{3}, ""));
+	CHECK_FALSE(catalog.Insert(FactionID{3}, "Neutral"));
+	CHECK_FALSE(catalog.Insert(FactionID{3}, " Northern"));
+	CHECK_FALSE(catalog.Insert(FactionID{3}, "Northern Federation"));
+	REQUIRE(catalog.Insert(FactionID{3}, "Western Union"));
+	CHECK(catalog.Contains(FactionID{3}));
+	CHECK_FALSE(catalog.Rename(FactionID{3}, "Southern Republic"));
+	CHECK_FALSE(catalog.Rename(FactionID::Neutral, "New Neutral"));
+	CHECK(catalog.Rename(FactionID{3}, "Western Alliance"));
+	REQUIRE(catalog.Find(FactionID{3}) != nullptr);
+	CHECK(catalog.Find(FactionID{3})->name == "Western Alliance");
+	CHECK(catalog.Remove(FactionID{3}));
+	CHECK_FALSE(catalog.Contains(FactionID{3}));
+	CHECK(catalog.FreeID() == FactionID{3});
+	CHECK_FALSE(catalog.Remove(FactionID::Neutral));
+	catalog.MarkLoaded();
+	CHECK(catalog.WasLoaded());
+	catalog.Reset();
+	CHECK_FALSE(catalog.WasLoaded());
+	CHECK(catalog.Records().size() == 2);
+}
+
+TEST_CASE("Frontline dynamic catalog - bounded capacity")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	for (int i = 1; i <= FactionCatalog::MAX_FACTIONS; ++i) {
+		REQUIRE(catalog.FreeID() == static_cast<FactionID>(i));
+		REQUIRE(catalog.Insert(static_cast<FactionID>(i), "Faction " + std::to_string(i)));
+	}
+	CHECK_FALSE(catalog.FreeID().has_value());
+	CHECK(catalog.Records().size() == FactionCatalog::MAX_FACTIONS);
+	catalog.Clear();
+	CHECK(catalog.Records().empty());
+	CHECK(catalog.Contains(FactionID::Neutral));
+	CHECK(catalog.FreeID() == FactionID{1});
 }

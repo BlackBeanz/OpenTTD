@@ -342,20 +342,31 @@ static void ShowTownAuthorityWindow(uint town)
 }
 
 
-/** Names for the fixed political roster, in FactionID order. */
-static constexpr StringID _frontline_faction_names[] = {
-	STR_FRONTLINE_FACTION_NEUTRAL,
-	STR_FRONTLINE_FACTION_NORTHERN,
-	STR_FRONTLINE_FACTION_SOUTHERN,
-};
+/** Display names for the current scenario's faction catalog. */
+static std::string GetFrontlineFactionName(frontline::FactionID id)
+{
+	const auto *record = frontline::_faction_catalog.Find(id);
+	return record == nullptr ? GetString(STR_FRONTLINE_FACTION_NEUTRAL) : record->name;
+}
 
-/** Town directory filter options. Index zero means all towns. */
-static constexpr StringID _frontline_faction_filters[] = {
-	STR_FRONTLINE_FACTION_ALL,
-	STR_FRONTLINE_FACTION_NEUTRAL,
-	STR_FRONTLINE_FACTION_NORTHERN,
-	STR_FRONTLINE_FACTION_SOUTHERN,
-};
+/** Assignment results are faction IDs; directory results are IDs plus one (0 = all). */
+static DropDownList GetFrontlineFactionList(bool directory)
+{
+	DropDownList list;
+	if (directory) list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_FACTION_ALL, 0));
+	const int offset = directory ? 1 : 0;
+	list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_FACTION_NEUTRAL, offset));
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		list.push_back(MakeDropDownListStringItem(std::string(record.name), static_cast<int>(id) + offset));
+	}
+	return list;
+}
+
+static bool IsFrontlineFilterValid(int filter)
+{
+	return filter == 0 || (filter >= 1 && filter <= frontline::FactionCatalog::MAX_FACTIONS + 1 &&
+			frontline::_faction_catalog.Contains(static_cast<frontline::FactionID>(filter - 1)));
+}
 
 /** Town view window. */
 struct TownViewWindow : Window {
@@ -371,13 +382,9 @@ public:
 		return _game_mode == GameMode::Editor || this->town->political_faction != frontline::FactionID::Neutral;
 	}
 
-	StringID GetPoliticalFactionString() const
+	std::string GetPoliticalFactionString() const
 	{
-		switch (this->town->political_faction) {
-			case frontline::FactionID::NorthernFederation: return STR_FRONTLINE_TOWN_NORTHERN;
-			case frontline::FactionID::SouthernRepublic: return STR_FRONTLINE_TOWN_SOUTHERN;
-			default: return STR_FRONTLINE_TOWN_NEUTRAL;
-		}
+		return GetString(STR_FRONTLINE_TOWN_NAMED_FACTION, GetFrontlineFactionName(this->town->political_faction));
 	}
 
 	TownViewWindow(WindowDesc &desc, WindowNumber window_number) : Window(desc)
@@ -543,7 +550,7 @@ public:
 				break;
 
 			case WID_TV_FACTION:
-				ShowDropDownMenu(this, _frontline_faction_names, static_cast<int>(this->town->political_faction), WID_TV_FACTION, 0, 0);
+				ShowDropDownList(this, GetFrontlineFactionList(false), static_cast<int>(this->town->political_faction), WID_TV_FACTION);
 				break;
 
 			case WID_TV_DELETE: // delete town - only available on Scenario editor
@@ -560,7 +567,7 @@ public:
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
 		if (widget != WID_TV_FACTION || _game_mode != GameMode::Editor || _networking) return;
-		if (index < 0 || index >= static_cast<int>(std::size(_frontline_faction_names))) return;
+		if (index < 0 || index > frontline::FactionCatalog::MAX_FACTIONS || !frontline::_faction_catalog.Contains(static_cast<frontline::FactionID>(index))) return;
 		Command<Commands::SetTownFaction>::Post(STR_FRONTLINE_TOWN_FACTION_ERROR, this->town->index, static_cast<uint16_t>(index));
 	}
 
@@ -753,6 +760,11 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_EDITBOX, Colours::Brown, WID_TD_FILTER), SetFill(1, 0), SetResize(1, 0), SetStringTip(STR_LIST_FILTER_OSKTITLE, STR_LIST_FILTER_TOOLTIP),
 			EndContainer(),
 			NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FACTION_FILTER), SetToolTip(STR_FRONTLINE_FACTION_FILTER_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+			NWidget(NWID_HORIZONTAL),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_NEW), SetStringTip(STR_FRONTLINE_FACTION_NEW, STR_FRONTLINE_FACTION_NEW_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_RENAME), SetStringTip(STR_FRONTLINE_FACTION_RENAME, STR_FRONTLINE_FACTION_RENAME_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_DELETE), SetStringTip(STR_FRONTLINE_FACTION_DELETE, STR_FRONTLINE_FACTION_DELETE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown),
@@ -783,6 +795,7 @@ private:
 	static const std::initializer_list<GUITownList::SortFunction * const> sorter_funcs; ///< Functions to sort towns.
 
 	int faction_filter = 0; ///< Zero for all; otherwise faction ID plus one.
+	std::optional<frontline::FactionID> faction_name_query; ///< Neutral for creation; otherwise rename target.
 	StringFilter string_filter{}; ///< Filter for towns
 	QueryString townname_editbox; ///< Filter editbox
 
@@ -792,12 +805,16 @@ private:
 
 	void BuildSortTownList()
 	{
+		if (!IsFrontlineFilterValid(this->faction_filter)) {
+			this->faction_filter = 0;
+			this->towns.ForceRebuild();
+		}
 		if (this->towns.NeedRebuild()) {
 			this->towns.clear();
 			this->towns.reserve(Town::GetNumItems());
 
 			for (const Town *t : Town::Iterate()) {
-				if (!frontline::MatchesPrototypeFactionFilter(t->political_faction, this->faction_filter)) continue;
+				if (!frontline::MatchesFactionFilter(t->political_faction, this->faction_filter)) continue;
 				if (this->string_filter.IsEmpty()) {
 					this->towns.push_back(t);
 					continue;
@@ -913,7 +930,7 @@ public:
 			}
 
 			case WID_TD_FACTION_FILTER:
-				return GetString(_frontline_faction_filters[this->faction_filter]);
+				return this->faction_filter <= 0 || !IsFrontlineFilterValid(this->faction_filter) ? GetString(STR_FRONTLINE_FACTION_ALL) : GetFrontlineFactionName(static_cast<frontline::FactionID>(this->faction_filter - 1));
 
 			case WID_TD_SORT_CRITERIA:
 				return GetString(TownDirectoryWindow::sorter_names[this->towns.SortType()]);
@@ -1016,7 +1033,7 @@ public:
 				break;
 			}
 			case WID_TD_FACTION_FILTER: {
-				Dimension d = GetStringListBoundingBox(_frontline_faction_filters);
+				Dimension d = GetDropDownListDimension(GetFrontlineFactionList(true));
 				d.width += padding.width;
 				d.height += padding.height;
 				size = maxdim(size, d);
@@ -1051,7 +1068,24 @@ public:
 				break;
 
 			case WID_TD_FACTION_FILTER:
-				ShowDropDownMenu(this, _frontline_faction_filters, this->faction_filter, WID_TD_FACTION_FILTER, 0, 0);
+				ShowDropDownList(this, GetFrontlineFactionList(true), this->faction_filter, WID_TD_FACTION_FILTER);
+				break;
+
+			case WID_TD_FACTION_NEW:
+				if (_game_mode != GameMode::Editor || _networking) return;
+				this->faction_name_query = frontline::FactionID::Neutral;
+				ShowQueryString(std::string{}, STR_FRONTLINE_FACTION_NEW, frontline::FactionCatalog::MAX_NAME_BYTES + 1, this, CS_ALPHANUMERAL, {});
+				break;
+
+			case WID_TD_FACTION_RENAME:
+				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1 || !IsFrontlineFilterValid(this->faction_filter)) return;
+				this->faction_name_query = static_cast<frontline::FactionID>(this->faction_filter - 1);
+				ShowQueryString(GetFrontlineFactionName(*this->faction_name_query), STR_FRONTLINE_FACTION_RENAME, frontline::FactionCatalog::MAX_NAME_BYTES + 1, this, CS_ALPHANUMERAL, {});
+				break;
+
+			case WID_TD_FACTION_DELETE:
+				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1 || !IsFrontlineFilterValid(this->faction_filter)) return;
+				Command<Commands::DeleteFaction>::Post(STR_FRONTLINE_FACTION_DELETE_ERROR, static_cast<uint16_t>(this->faction_filter - 1));
 				break;
 
 			case WID_TD_SORT_CRITERIA: // Click on sort criteria dropdown
@@ -1077,7 +1111,7 @@ public:
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
 		if (widget == WID_TD_FACTION_FILTER) {
-			if (index < 0 || index >= static_cast<int>(std::size(_frontline_faction_filters))) return;
+			if (!IsFrontlineFilterValid(index)) return;
 			this->faction_filter = index;
 			this->towns.ForceRebuild();
 			this->BuildSortTownList();
@@ -1093,9 +1127,26 @@ public:
 		}
 	}
 
+	void OnQueryTextFinished(std::optional<std::string> str) override
+	{
+		auto target = this->faction_name_query;
+		this->faction_name_query.reset();
+		if (!target.has_value() || !str.has_value() || _game_mode != GameMode::Editor || _networking) return;
+		if (*target == frontline::FactionID::Neutral) {
+			Command<Commands::CreateFaction>::Post(STR_FRONTLINE_FACTION_NAME_ERROR, *str);
+		} else {
+			Command<Commands::RenameFaction>::Post(STR_FRONTLINE_FACTION_NAME_ERROR, static_cast<uint16_t>(*target), *str);
+		}
+	}
+
 	void OnPaint() override
 	{
-		if (this->towns.NeedRebuild()) this->BuildSortTownList();
+		if (this->towns.NeedRebuild() || !IsFrontlineFilterValid(this->faction_filter)) this->BuildSortTownList();
+		const bool editable = _game_mode == GameMode::Editor && !_networking;
+		const bool selected = this->faction_filter > 1 && IsFrontlineFilterValid(this->faction_filter);
+		this->SetWidgetDisabledState(WID_TD_FACTION_NEW, !editable || !frontline::_faction_catalog.FreeID().has_value());
+		this->SetWidgetDisabledState(WID_TD_FACTION_RENAME, !editable || !selected);
+		this->SetWidgetDisabledState(WID_TD_FACTION_DELETE, !editable || !selected);
 		this->DrawWidgets();
 	}
 
