@@ -375,6 +375,32 @@ static DropDownList GetFrontlineColourList()
 	return list;
 }
 
+/** Resource display strings use the stable resource slot ordering. */
+static constexpr StringID _frontline_resource_names[] = {
+	STR_FRONTLINE_RESOURCE_FOOD,
+	STR_FRONTLINE_RESOURCE_FUEL,
+	STR_FRONTLINE_RESOURCE_STEEL,
+	STR_FRONTLINE_RESOURCE_COAL,
+	STR_FRONTLINE_RESOURCE_CONSTRUCTION,
+	STR_FRONTLINE_RESOURCE_INDUSTRIAL,
+	STR_FRONTLINE_RESOURCE_EQUIPMENT,
+};
+static_assert(std::size(_frontline_resource_names) == frontline::RESOURCE_COUNT);
+
+static std::string GetFrontlineResourceBalance(uint8_t resource, uint32_t amount)
+{
+	return GetString(STR_FRONTLINE_RESOURCE_BALANCE, GetString(_frontline_resource_names[resource]), amount);
+}
+
+static DropDownList GetFrontlineResourceList(const frontline::FactionRecord &record)
+{
+	DropDownList list;
+	for (uint8_t i = 0; i < frontline::RESOURCE_COUNT; ++i) {
+		list.push_back(MakeDropDownListStringItem(GetFrontlineResourceBalance(i, record.stockpile[i]), i));
+	}
+	return list;
+}
+
 /** Assignment results are faction IDs; directory results are IDs plus one (0 = all). */
 static DropDownList GetFrontlineFactionList(bool directory)
 {
@@ -809,6 +835,10 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FACTION_COLOUR), SetToolTip(STR_FRONTLINE_COLOUR_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_CAPITAL), SetStringTip(STR_FRONTLINE_CAPITAL_NONE, STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
+			NWidget(NWID_HORIZONTAL),
+				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_RESOURCE), SetToolTip(STR_FRONTLINE_RESOURCE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_RESOURCE_EDIT), SetStringTip(STR_FRONTLINE_RESOURCE_EDIT, STR_FRONTLINE_RESOURCE_EDIT_TOOLTIP), SetFill(0, 0),
+			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown),
@@ -840,6 +870,8 @@ private:
 
 	int faction_filter = 0; ///< Zero for all; otherwise faction ID plus one.
 	std::optional<frontline::FactionID> faction_name_query; ///< Neutral for creation; otherwise rename target.
+	uint8_t resource_selected = 0; ///< Resource balance shown in the directory.
+	std::optional<std::pair<frontline::FactionID, uint8_t>> resource_query; ///< Captured stockpile edit target.
 	StringFilter string_filter{}; ///< Filter for towns
 	QueryString townname_editbox; ///< Filter editbox
 
@@ -973,6 +1005,11 @@ public:
 				return GetString(STR_FRONTLINE_LISTED_POPULATION, static_cast<uint64_t>(this->towns.size()), population);
 			}
 
+			case WID_TD_RESOURCE: {
+				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+				return record == nullptr ? GetString(STR_FRONTLINE_RESOURCE_NONE) : GetFrontlineResourceBalance(this->resource_selected, record->stockpile[this->resource_selected]);
+			}
+
 			case WID_TD_FACTION_COLOUR: {
 				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
 				return record == nullptr ? GetString(STR_FRONTLINE_COLOUR_BUTTON) : GetString(STR_COLOUR_DARK_BLUE + record->colour);
@@ -1094,6 +1131,17 @@ public:
 				size = maxdim(size, d);
 				break;
 			}
+			case WID_TD_RESOURCE: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_RESOURCE_NONE);
+				for (uint8_t i = 0; i < frontline::RESOURCE_COUNT; ++i) {
+					d = maxdim(d, GetStringBoundingBox(GetFrontlineResourceBalance(i, frontline::MAX_STOCKPILE)));
+				}
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+
 			case WID_TD_FACTION_COLOUR: {
 				Dimension d = GetDropDownListDimension(GetFrontlineColourList());
 				d = maxdim(d, GetStringBoundingBox(STR_FRONTLINE_COLOUR_BUTTON));
@@ -1148,6 +1196,23 @@ public:
 			case WID_TD_FACTION_FILTER:
 				ShowDropDownList(this, GetFrontlineFactionList(true), this->faction_filter, WID_TD_FACTION_FILTER);
 				break;
+
+			case WID_TD_RESOURCE: {
+				if (this->faction_filter <= 1) return;
+				const auto *record = frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1));
+				if (record != nullptr) ShowDropDownList(this, GetFrontlineResourceList(*record), this->resource_selected, WID_TD_RESOURCE);
+				break;
+			}
+
+			case WID_TD_RESOURCE_EDIT: {
+				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1) return;
+				const auto id = static_cast<frontline::FactionID>(this->faction_filter - 1);
+				const auto *record = frontline::_faction_catalog.Find(id);
+				if (record == nullptr) return;
+				this->resource_query = std::make_pair(id, this->resource_selected);
+				ShowQueryString(std::to_string(record->stockpile[this->resource_selected]), STR_FRONTLINE_RESOURCE_EDIT, 11, this, CS_NUMERAL, {});
+				break;
+			}
 
 			case WID_TD_FACTION_COLOUR: {
 				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1) return;
@@ -1204,6 +1269,12 @@ public:
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_TD_RESOURCE) {
+			if (index < 0 || index >= frontline::RESOURCE_COUNT) return;
+			this->resource_selected = static_cast<uint8_t>(index);
+			this->SetDirty();
+			return;
+		}
 		if (widget == WID_TD_FACTION_COLOUR) {
 			if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1 || index < 0 || index >= frontline::FACTION_COLOUR_COUNT) return;
 			Command<Commands::SetFactionColour>::Post(STR_FRONTLINE_COLOUR_ERROR, static_cast<uint16_t>(this->faction_filter - 1), static_cast<uint8_t>(index));
@@ -1228,6 +1299,14 @@ public:
 
 	void OnQueryTextFinished(std::optional<std::string> str) override
 	{
+		if (this->resource_query.has_value()) {
+			const auto [id, resource] = *this->resource_query;
+			this->resource_query.reset();
+			if (str.has_value() && _game_mode == GameMode::Editor && !_networking) {
+				Command<Commands::SetFactionStockpile>::Post(STR_FRONTLINE_RESOURCE_ERROR, static_cast<uint16_t>(id), resource, *str);
+			}
+			return;
+		}
 		auto target = this->faction_name_query;
 		this->faction_name_query.reset();
 		if (!target.has_value() || !str.has_value() || _game_mode != GameMode::Editor || _networking) return;
@@ -1249,6 +1328,8 @@ public:
 		this->SetWidgetDisabledState(WID_TD_FACTION_COLOUR, !editable || !selected);
 		const auto *record = selected ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
 		this->SetWidgetDisabledState(WID_TD_FACTION_CAPITAL, record == nullptr || record->capital == frontline::NO_CAPITAL);
+		this->SetWidgetDisabledState(WID_TD_RESOURCE, record == nullptr);
+		this->SetWidgetDisabledState(WID_TD_RESOURCE_EDIT, !editable || record == nullptr);
 		this->DrawWidgets();
 	}
 
