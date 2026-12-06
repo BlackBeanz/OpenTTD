@@ -20,6 +20,7 @@
 #include "linkgraph/linkgraph_type.h"
 #include "newgrf_storage.h"
 #include "tilearea_bitmap.h"
+#include "strategy/faction.h"
 
 static const uint8_t INITIAL_STATION_RATING = 175;
 static const uint8_t MAX_STATION_RATING = 255;
@@ -615,6 +616,14 @@ public:
 	VehicleType last_vehicle_type = VehicleType::Invalid;
 	std::list<Vehicle *> loading_vehicles{};
 	std::array<GoodsEntry, NUM_CARGO> goods; ///< Goods at this station
+	frontline::FactionID warehouse_faction = frontline::FactionID::Neutral; ///< Explicit strategic receiver, independent of company owner.
+	uint8_t warehouse_resource = frontline::RESOURCE_COUNT; ///< All mapped resources or one resource slot.
+
+	bool HasWarehouseFreightAccess() const
+	{
+		return this->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::Airport, StationFacility::Dock});
+	}
+
 	CargoTypes always_accepted{}; ///< Bitmask of always accepted cargo types (by houses, HQs, industry tiles when industry doesn't accept cargo)
 
 	IndustryList industries_near{}; ///< Cached list of industries near the station that can accept cargo, @see DeliverGoodsToIndustry()
