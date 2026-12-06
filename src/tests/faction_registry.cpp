@@ -453,3 +453,89 @@ TEST_CASE("Frontline economy - isolated cycles and report restoration")
 	catalog.Reset();
 	CHECK_FALSE(catalog.Find(north)->last_month.completed);
 }
+
+TEST_CASE("Frontline fronts - reciprocal pairing and lifecycle")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto a = FactionID::NorthernFederation;
+	const auto b = FactionID::SouthernRepublic;
+	const auto c = FactionID{3};
+	REQUIRE(catalog.Insert(c, "Third State"));
+	CHECK_FALSE(catalog.SetFront(a, a));
+	CHECK_FALSE(catalog.SetFront(a, FactionID{64}));
+	CHECK_FALSE(catalog.SetFront(FactionID::Neutral, a));
+	REQUIRE(catalog.SetFront(a, b));
+	CHECK(catalog.Find(a)->front_partner == b);
+	CHECK(catalog.Find(b)->front_partner == a);
+	CHECK(catalog.ValidateFronts());
+	CHECK_FALSE(catalog.SetFront(a, c));
+	CHECK_FALSE(catalog.SetFront(c, b));
+	CHECK_FALSE(catalog.Remove(b));
+	REQUIRE(catalog.SetFront(b, FactionID::Neutral));
+	CHECK(catalog.Find(a)->front_partner == FactionID::Neutral);
+	CHECK(catalog.Find(b)->front_partner == FactionID::Neutral);
+	CHECK(catalog.Find(a)->front_supply == FRONT_NOT_EVALUATED);
+	REQUIRE(catalog.Remove(b));
+	REQUIRE(catalog.SetFront(a, c));
+	CHECK(catalog.ValidateFronts());
+	catalog.Reset();
+	CHECK(catalog.Find(a)->front_partner == FactionID::Neutral);
+}
+
+TEST_CASE("Frontline fronts - bounded monthly supply and isolation")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto a = FactionID::NorthernFederation;
+	const auto b = FactionID::SouthernRepublic;
+	const auto c = FactionID{3};
+	REQUIRE(catalog.Insert(c, "Third State"));
+	const Stockpile full{9, 10, 8, 7, 6, 10, 10};
+	const Stockpile limited{9, 1, 8, 7, 6, 10, 10};
+	REQUIRE(catalog.RestoreStockpile(a, full));
+	REQUIRE(catalog.RestoreStockpile(b, limited));
+	REQUIRE(catalog.RestoreStockpile(c, full));
+	REQUIRE(catalog.SetFront(a, b));
+	CHECK(catalog.Find(a)->front_supply == FRONT_NOT_EVALUATED);
+	catalog.AdvanceFrontMonth();
+	CHECK(catalog.Find(a)->front_supply == FRONT_MONTHLY_PACKAGES);
+	CHECK(catalog.Find(b)->front_supply == 1);
+	CHECK(catalog.Find(a)->stockpile[1] == 6);
+	CHECK(catalog.Find(a)->stockpile[5] == 6);
+	CHECK(catalog.Find(a)->stockpile[6] == 6);
+	CHECK(catalog.Find(a)->stockpile[0] == 9);
+	CHECK(catalog.Find(b)->stockpile[1] == 0);
+	CHECK(catalog.Find(b)->stockpile[5] == 9);
+	CHECK(catalog.Find(b)->stockpile[6] == 9);
+	CHECK(catalog.Find(c)->stockpile == full);
+	CHECK(catalog.Find(c)->front_supply == FRONT_NOT_EVALUATED);
+	REQUIRE(catalog.SetFront(a, b)); // Selecting the same front preserves history.
+	CHECK(catalog.Find(a)->front_supply == FRONT_MONTHLY_PACKAGES);
+	catalog.AdvanceFrontMonth();
+	CHECK(catalog.Find(b)->front_supply == 0);
+	CHECK(catalog.Find(b)->stockpile[5] == 9);
+	CHECK(catalog.Find(b)->stockpile[6] == 9);
+	CHECK(catalog.ValidateFronts());
+}
+
+TEST_CASE("Frontline fronts - saved references and report validation")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto a = FactionID::NorthernFederation;
+	const auto b = FactionID::SouthernRepublic;
+	CHECK_FALSE(catalog.RestoreFront(a, a, 0));
+	CHECK_FALSE(catalog.RestoreFront(a, b, FRONT_MONTHLY_PACKAGES + 1));
+	CHECK_FALSE(catalog.RestoreFront(a, FactionID::Neutral, 0));
+	REQUIRE(catalog.RestoreFront(a, b, 3));
+	CHECK_FALSE(catalog.ValidateFronts());
+	REQUIRE(catalog.RestoreFront(b, a, 1));
+	CHECK(catalog.ValidateFronts());
+	CHECK(catalog.Find(a)->front_supply == 3);
+	REQUIRE(catalog.RestoreFront(b, FactionID{64}, 0));
+	CHECK_FALSE(catalog.ValidateFronts());
+}
