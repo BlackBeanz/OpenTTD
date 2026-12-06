@@ -17,6 +17,7 @@
 #include "subsidy_type.h"
 #include "newgrf_storage.h"
 #include "cargo_type.h"
+#include "strategy/faction.h"
 
 template <typename T>
 struct BuildingCounts {
@@ -63,6 +64,7 @@ struct TownCache {
 /** Town data structure. */
 struct Town : TownPool::PoolItem<&_town_pool> {
 	TileIndex xy = INVALID_TILE; ///< town center tile
+	frontline::FactionID political_faction = frontline::FactionID::Neutral; ///< Political affiliation, independent of infrastructure ownership.
 
 	TownCache cache{}; ///< Container for all cacheable data.
 
