@@ -3385,7 +3385,7 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	auto &catalog = frontline::_faction_catalog;
 	auto id = static_cast<frontline::FactionID>(faction_id);
 	const auto *record = catalog.Find(id);
-	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile)) return CMD_ERROR;
+	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile) || record->front_partner != frontline::FactionID::Neutral) return CMD_ERROR;
 	for (const Station *station : Station::Iterate()) {
 		if (station->warehouse_faction == id) return CMD_ERROR;
 	}
@@ -3395,6 +3395,21 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	if (flags.Test(DoCommandFlag::Execute)) {
 		catalog.Remove(id);
 		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
+/** Configure or remove a fictional campaign front in the offline scenario editor. */
+CommandCost CmdSetFactionFront(DoCommandFlags flags, uint16_t faction_id, uint16_t partner_id)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto &catalog = frontline::_faction_catalog;
+	const auto id = static_cast<frontline::FactionID>(faction_id);
+	const auto partner = static_cast<frontline::FactionID>(partner_id);
+	if (!catalog.CanSetFront(id, partner)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.SetFront(id, partner);
+		SetWindowDirty(WindowClass::TownDirectory, 0);
 	}
 	return CommandCost();
 }
