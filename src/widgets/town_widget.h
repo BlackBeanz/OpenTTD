@@ -31,6 +31,7 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_RESOURCE_OUTPUT, ///< Last completed monthly equipment production.
 	WID_TD_FRONT, ///< Configure an abstract campaign front partner.
 	WID_TD_FRONT_STATUS, ///< Last monthly supply results for both front participants.
+	WID_TD_FRONT_TRANSITION, ///< Consecutive months of abstract campaign advantage.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */
