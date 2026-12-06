@@ -212,7 +212,10 @@ static bool ConAresTank(std::span<std::string_view> argv)
 		SetWindowDirty(WindowClass::TownDirectory, 0);
 		IConsolePrint(CC_DEFAULT, "Tank {} commissioned for {}.", vehicle->index, faction->name);
 	}
+	vehicle->UpdateViewport(true, false);
 	SetWindowDirty(WindowClass::VehicleView, vehicle->index);
+	SetWindowDirty(WindowClass::VehicleDepot, vehicle->tile);
+	SetWindowClassesDirty(WindowClass::RoadVehicleList);
 	return true;
 }
 

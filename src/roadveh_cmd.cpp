@@ -8,6 +8,7 @@
 /** @file roadveh_cmd.cpp Handling of road vehicles. */
 
 #include "stdafx.h"
+#include "spritecache.h"
 #include "bridge.h"
 #include "roadveh.h"
 #include "command_func.h"
@@ -124,6 +125,14 @@ static void GetRoadVehIcon(EngineID engine, EngineImageType image_type, VehicleS
 
 void RoadVehicle::GetImage(Direction direction, EngineImageType image_type, VehicleSpriteSeq *result) const
 {
+	if (this->ares_hull != 0) {
+		const SpriteID sprite = SPR_ARES_TANK_BASE + to_underlying(direction);
+		if (SpriteExists(sprite)) {
+			result->Set(sprite);
+			return;
+		}
+	}
+
 	uint8_t spritenum = this->spritenum;
 
 	if (IsCustomVehicleSpriteNum(spritenum)) {

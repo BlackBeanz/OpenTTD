@@ -13,6 +13,7 @@
 #include "3rdparty/md5/md5.h"
 #include "fontcache.h"
 #include "gfx_func.h"
+#include "fileio_func.h"
 #include "spritecache.h"
 #include "transparency.h"
 #include "blitter/factory.hpp"
@@ -214,9 +215,14 @@ static void LoadSpriteTables()
 
 	LoadNewGRF(SPR_NEWGRFS_BASE, 2);
 
-	uint total_extra_graphics = SPR_NEWGRFS_BASE - SPR_OPENTTD_BASE;
+	/* The optional Ares art is independent of the selected base graphics set. */
+	if (!FioFindFullPath(Subdirectory::Baseset, "ares_tanks.grf").empty()) {
+		if (LoadGrfFile("ares_tanks.grf", SPR_ARES_TANK_BASE, false) != ARES_TANK_SPRITE_COUNT) UserError("Invalid Ares tank sprite count");
+	}
+
+	uint total_extra_graphics = SPR_ARES_TANK_BASE - SPR_OPENTTD_BASE;
 	Debug(Facility::Sprite, Severity::Info, "Checking sprites from fallback grf");
-	_missing_extra_graphics = GetSpriteCountForFile(default_filename, SPR_OPENTTD_BASE, SPR_NEWGRFS_BASE);
+	_missing_extra_graphics = GetSpriteCountForFile(default_filename, SPR_OPENTTD_BASE, SPR_ARES_TANK_BASE);
 	Debug(Facility::Sprite, Severity::Error, "{} extra sprites, {} from baseset, {} from fallback", total_extra_graphics, total_extra_graphics - _missing_extra_graphics, _missing_extra_graphics);
 
 	/* The original baseset extra graphics intentionally make use of the fallback graphics.

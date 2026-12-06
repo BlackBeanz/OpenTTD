@@ -378,7 +378,9 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** @} */
 
 /** From where can we start putting NewGRFs. */
-static const SpriteID SPR_NEWGRFS_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
+static constexpr SpriteID SPR_ARES_TANK_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
+static constexpr uint ARES_TANK_SPRITE_COUNT = 8;
+static const SpriteID SPR_NEWGRFS_BASE = SPR_ARES_TANK_BASE + ARES_TANK_SPRITE_COUNT;
 
 /** Manager face sprites.
  * @{ */
