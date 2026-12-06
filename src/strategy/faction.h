@@ -39,6 +39,18 @@ constexpr FactionID NextPrototypeFaction(FactionID faction)
 		default: return FactionID::Neutral;
 	}
 }
+/** Political influence uses the nearest town and a bounded Manhattan radius.
+ * A neutral nearest town remains neutral; distant land is unclaimed.
+ */
+inline constexpr uint32_t TERRITORY_RADIUS = 64;
+constexpr FactionID TerritoryFromNearest(FactionID nearest, uint32_t distance)
+{
+	return distance <= TERRITORY_RADIUS ? nearest : FactionID::Neutral;
+}
+
+/** Compare political identity, not visual colour, at adjacent land samples. */
+constexpr bool IsPoliticalBorder(FactionID a, FactionID b) { return a != b; }
+
 /** Stable palette index (matches OpenTTD's 16 company colours). */
 inline constexpr uint8_t FACTION_COLOUR_COUNT = 16;
 inline constexpr uint16_t NO_CAPITAL = 0xFFFF;

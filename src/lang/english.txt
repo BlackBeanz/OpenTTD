@@ -799,6 +799,8 @@ STR_SMALLMAP_TYPE_ROUTES                                        :Routes
 STR_SMALLMAP_TYPE_VEGETATION                                    :Vegetation
 STR_SMALLMAP_TYPE_OWNERS                                        :Owners
 
+STR_SMALLMAP_TYPE_POLITICAL                                     :Political
+
 STR_SMALLMAP_TOOLTIP_SHOW_LAND_CONTOURS_ON_MAP                  :{BLACK}Show land contours on map
 STR_SMALLMAP_TOOLTIP_SHOW_VEHICLES_ON_MAP                       :{BLACK}Show vehicles on map
 STR_SMALLMAP_TOOLTIP_SHOW_INDUSTRIES_ON_MAP                     :{BLACK}Show industries on map
@@ -835,6 +837,12 @@ STR_SMALLMAP_LEGENDA_TREES                                      :{TINY_FONT}{BLA
 STR_SMALLMAP_LEGENDA_ROCKS                                      :{TINY_FONT}{BLACK}Rocks
 STR_SMALLMAP_LEGENDA_WATER                                      :{TINY_FONT}{BLACK}Water
 STR_SMALLMAP_LEGENDA_NO_OWNER                                   :{TINY_FONT}{BLACK}No Owner
+STR_FRONTLINE_MAP_WATER                                         :{TINY_FONT}{BLACK}Water
+STR_FRONTLINE_MAP_NEUTRAL                                       :{TINY_FONT}{BLACK}Neutral / unclaimed
+STR_FRONTLINE_MAP_BORDER                                        :{TINY_FONT}{BLACK}Political border
+STR_FRONTLINE_MAP_CAPITAL                                       :{TINY_FONT}{BLACK}Capital
+STR_FRONTLINE_MAP_FACTION                                       :{TINY_FONT}{BLACK}{RAW_STRING}
+STR_FRONTLINE_MAP_TOOLTIP                                       :{BLACK}Show political territories and capitals
 STR_SMALLMAP_LEGENDA_TOWNS                                      :{TINY_FONT}{BLACK}Towns
 STR_SMALLMAP_LEGENDA_INDUSTRIES                                 :{TINY_FONT}{BLACK}Industries
 STR_SMALLMAP_LEGENDA_DESERT                                     :{TINY_FONT}{BLACK}Desert
