@@ -30,6 +30,7 @@ CargoArray GetProductionAroundTiles(TileIndex tile, int w, int h, int rad);
 std::pair<CargoArray, CargoTypes> GetAcceptanceAroundTiles(TileIndex tile, int w, int h, int rad);
 
 void UpdateStationAcceptance(Station *st, bool show_msg);
+bool StationWarehouseAccepts(const Station *st, CargoType cargo);
 CargoTypes GetAcceptanceMask(const Station *st);
 CargoTypes GetCargoWaitingMask(const Station *st);
 
