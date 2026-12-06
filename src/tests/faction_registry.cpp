@@ -337,3 +337,38 @@ TEST_CASE("Frontline supply - delivery saturation is independent of packet size"
 	CHECK(CreditDelivery(split, Resource::Coal, 18) == 3);
 	CHECK(split[static_cast<uint8_t>(Resource::Coal)] == stock[static_cast<uint8_t>(Resource::Coal)]);
 }
+
+TEST_CASE("Frontline warehouses - selected strategic resource acceptance")
+{
+	using namespace frontline;
+	CHECK(WarehouseAcceptsLabel(RESOURCE_COUNT, "COAL"));
+	CHECK(WarehouseAcceptsLabel(RESOURCE_COUNT, "FOOD"));
+	CHECK_FALSE(WarehouseAcceptsLabel(RESOURCE_COUNT, "PASS"));
+	CHECK_FALSE(WarehouseAcceptsLabel(RESOURCE_COUNT, "MAIL"));
+	const auto coal = static_cast<uint8_t>(Resource::Coal);
+	CHECK(WarehouseAcceptsLabel(coal, "COAL"));
+	CHECK_FALSE(WarehouseAcceptsLabel(coal, "FOOD"));
+	CHECK_FALSE(WarehouseAcceptsLabel(255, "COAL"));
+}
+
+TEST_CASE("Frontline warehouses - final cargo allocation is disjoint")
+{
+	using namespace frontline;
+	const auto direct = AllocateFinalDelivery(22, 0, true, false);
+	CHECK(direct.warehouse == 22);
+	CHECK(direct.town == 0);
+	CHECK(direct.Total() == 22);
+	const auto overlap = AllocateFinalDelivery(100, 40, true, true);
+	CHECK(overlap.industry == 40);
+	CHECK(overlap.warehouse == 60);
+	CHECK(overlap.town == 0);
+	CHECK(overlap.Total() == 100);
+	const auto ordinary = AllocateFinalDelivery(100, 40, false, true);
+	CHECK(ordinary.industry == 40);
+	CHECK(ordinary.warehouse == 0);
+	CHECK(ordinary.town == 60);
+	CHECK(ordinary.Total() == 100);
+	CHECK(AllocateFinalDelivery(100, 40, false, false).Total() == 40);
+	CHECK(AllocateFinalDelivery(100, 100, true, true).warehouse == 0);
+	CHECK(AllocateFinalDelivery(0, 0, true, true).Total() == 0);
+}
