@@ -111,6 +111,13 @@ NewGRFScanCallback *_request_newgrf_scan_callback = nullptr;
  */
 void UserErrorI(const std::string &str)
 {
+#if defined(_WIN32)
+	/* Preserve startup diagnostics for console regression runners as well as the GUI dialog.
+	 * Use non-throwing stdio because this path must terminate even without a console. */
+	std::fwrite(str.data(), 1, str.size(), stderr);
+	std::fwrite("\n", 1, 1, stderr);
+	std::fflush(stderr);
+#endif
 	ShowOSErrorBox(str, false);
 	if (VideoDriver::GetInstance() != nullptr) VideoDriver::GetInstance()->Stop();
 

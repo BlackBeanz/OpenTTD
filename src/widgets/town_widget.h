@@ -25,6 +25,8 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_FACTION_DELETE, ///< Delete selected empty faction.
 	WID_TD_FACTION_COLOUR, ///< Select political colour.
 	WID_TD_FACTION_CAPITAL, ///< Locate selected faction capital.
+	WID_TD_RESOURCE, ///< Choose a strategic resource and view balance.
+	WID_TD_RESOURCE_EDIT, ///< Edit the selected balance in the scenario editor.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */

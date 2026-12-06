@@ -386,6 +386,7 @@ enum class Commands : uint8_t {
 	DeleteFaction, ///< Delete an empty faction in the scenario editor.
 	SetFactionColour, ///< Set political display colour.
 	SetFactionCapital, ///< Set or clear the capital of a faction.
+	SetFactionStockpile, ///< Set an initial strategic resource balance in the editor.
 
 	End, ///< @important Must ALWAYS be on the end of this list!! (period)
 };

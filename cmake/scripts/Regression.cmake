@@ -22,10 +22,21 @@ endif()
 # subsystem to console. The copy is needed as multiple regressions can run
 # at the same time.
 if(EDITBIN_EXECUTABLE)
-    execute_process(COMMAND ${CMAKE_COMMAND} -E copy ${OPENTTD_EXECUTABLE} regression_${REGRESSION_TEST}.exe)
-    set(OPENTTD_EXECUTABLE "regression_${REGRESSION_TEST}.exe")
+    execute_process(COMMAND ${CMAKE_COMMAND} -E copy "${OPENTTD_EXECUTABLE}" "regression_${REGRESSION_TEST}.exe"
+                    RESULT_VARIABLE REGRESSION_COPY_EXIT
+                    ERROR_VARIABLE REGRESSION_COPY_ERROR)
+    if(NOT "${REGRESSION_COPY_EXIT}" STREQUAL "0")
+        message(FATAL_ERROR "Could not copy regression executable (exit ${REGRESSION_COPY_EXIT}): ${REGRESSION_COPY_ERROR}")
+    endif()
+    set(OPENTTD_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/regression_${REGRESSION_TEST}.exe")
 
-    execute_process(COMMAND ${EDITBIN_EXECUTABLE} /nologo /subsystem:console ${OPENTTD_EXECUTABLE})
+    execute_process(COMMAND "${EDITBIN_EXECUTABLE}" /nologo /subsystem:console "${OPENTTD_EXECUTABLE}"
+                    RESULT_VARIABLE REGRESSION_EDITBIN_EXIT
+                    OUTPUT_VARIABLE REGRESSION_EDITBIN_OUTPUT
+                    ERROR_VARIABLE REGRESSION_EDITBIN_ERROR)
+    if(NOT "${REGRESSION_EDITBIN_EXIT}" STREQUAL "0")
+        message(FATAL_ERROR "EDITBIN failed (exit ${REGRESSION_EDITBIN_EXIT}): ${EDITBIN_EXECUTABLE}\n${REGRESSION_EDITBIN_OUTPUT}\n${REGRESSION_EDITBIN_ERROR}")
+    endif()
 endif()
 
 # Remove previous crash files
@@ -35,7 +46,7 @@ if(CRASH_FILES)
 endif()
 
 # Run the regression test
-execute_process(COMMAND ${OPENTTD_EXECUTABLE}
+execute_process(COMMAND "${OPENTTD_EXECUTABLE}"
                         -x
                         -c regression/regression.cfg
                         -g ${SCRIPT_FOLDER}/${REGRESSION_TEST}/test.sav
@@ -44,6 +55,7 @@ execute_process(COMMAND ${OPENTTD_EXECUTABLE}
                         -vnull:ticks=30000
                         -d script=2
                         -Q
+                RESULT_VARIABLE REGRESSION_EXIT
                 OUTPUT_VARIABLE REGRESSION_OUTPUT
                 ERROR_VARIABLE REGRESSION_RESULT
                 OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -61,7 +73,7 @@ if(REGRESSION_OUTPUT)
 endif()
 
 if(NOT REGRESSION_RESULT)
-    message(FATAL_ERROR "Regression did not output anything; did the compilation fail?")
+    message(FATAL_ERROR "Regression did not output anything.\nOpenTTD exit: ${REGRESSION_EXIT}\nExecutable: ${OPENTTD_EXECUTABLE}\nWorking directory: ${CMAKE_CURRENT_BINARY_DIR}\nEDITBIN: ${EDITBIN_EXECUTABLE}\nSave: ${SCRIPT_FOLDER}/${REGRESSION_TEST}/test.sav")
 endif()
 
 # For some reason pointer can be printed as '0x(nil)', '0x0000000000000000', or '0x0x0'

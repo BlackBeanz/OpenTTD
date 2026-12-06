@@ -3377,19 +3377,36 @@ CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const st
 	return CommandCost();
 }
 
-/** Delete only an empty faction; prevents orphaned or silently reassigned towns. */
+/** Delete only a faction with no towns or reserves. */
 CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 {
 	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
 	auto &catalog = frontline::_faction_catalog;
 	auto id = static_cast<frontline::FactionID>(faction_id);
-	if (catalog.Find(id) == nullptr) return CMD_ERROR;
+	const auto *record = catalog.Find(id);
+	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile)) return CMD_ERROR;
 	for (const Town *town : Town::Iterate()) {
 		if (town->political_faction == id) return CMD_ERROR;
 	}
 	if (flags.Test(DoCommandFlag::Execute)) {
 		catalog.Remove(id);
 		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
+/** Set initial resource reserves, only in the offline scenario editor. */
+CommandCost CmdSetFactionStockpile(DoCommandFlags flags, uint16_t faction_id, uint8_t resource_id, const std::string &amount)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto &catalog = frontline::_faction_catalog;
+	const auto id = static_cast<frontline::FactionID>(faction_id);
+	const auto resource = static_cast<frontline::Resource>(resource_id);
+	const auto value = frontline::ParseStockpileAmount(amount);
+	if (catalog.Find(id) == nullptr || !frontline::ValidResource(resource) || !value.has_value()) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.SetResource(id, resource, *value);
+		SetWindowDirty(WindowClass::TownDirectory, 0);
 	}
 	return CommandCost();
 }

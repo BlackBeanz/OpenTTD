@@ -428,6 +428,7 @@ enum class SaveLoadVersion : uint16_t {
 	FrontlineTownAffiliation, ///< Fork-local saveload version: 370. Persist town political affiliation.
 	FrontlineFactionCatalog, ///< Fork-local saveload version: 371. Persist faction records.
 	FrontlineFactionIdentity, ///< Fork-local saveload version: 372. Persist colours and capitals.
+	FrontlineStockpiles, ///< Fork-local saveload version: 373. Persist strategic resource balances.
 
 	MaxVersion, ///< Highest possible saveload version.
 };

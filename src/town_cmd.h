@@ -33,6 +33,7 @@ CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const st
 CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id);
 CommandCost CmdSetFactionColour(DoCommandFlags flags, uint16_t faction_id, uint8_t colour);
 CommandCost CmdSetFactionCapital(DoCommandFlags flags, uint16_t faction_id, TownID town_id);
+CommandCost CmdSetFactionStockpile(DoCommandFlags flags, uint16_t faction_id, uint8_t resource_id, const std::string &amount);
 CommandCost CmdPlaceHouse(DoCommandFlags flags, TileIndex tile, HouseID house, bool house_protected, bool replace);
 CommandCost CmdPlaceHouseArea(DoCommandFlags flags, TileIndex tile, TileIndex start_tile, HouseID house, bool is_protected, bool replace, bool diagonal);
 
@@ -51,6 +52,7 @@ DEF_CMD_TRAIT(Commands::RenameFaction, CmdRenameFaction, CommandFlags({CommandFl
 DEF_CMD_TRAIT(Commands::DeleteFaction, CmdDeleteFaction, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::SetFactionColour, CmdSetFactionColour, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::SetFactionCapital, CmdSetFactionCapital, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::SetFactionStockpile, CmdSetFactionStockpile, CommandFlags({CommandFlag::Offline}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::PlaceHouse, CmdPlaceHouse, CommandFlags({CommandFlag::Deity}), CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::PlaceHouseArea, CmdPlaceHouseArea, CommandFlags({ CommandFlag::Deity }), CommandType::OtherManagement)
 
