@@ -433,6 +433,10 @@ static const SaveLoad _faction_desc[] = {
 	SaveLoad::Variable<VarFileType::U8>("colour", SLE_OBJECT_ADDRESS(frontline::FactionRecord, colour), SaveLoadVersion::FrontlineFactionIdentity),
 	SaveLoad::Variable<VarFileType::U16>("capital", SLE_OBJECT_ADDRESS(frontline::FactionRecord, capital), SaveLoadVersion::FrontlineFactionIdentity),
 	SaveLoad::Array<VarFileType::U32, frontline::RESOURCE_COUNT>("stockpile", SLE_OBJECT_ADDRESS(frontline::FactionRecord, stockpile), SaveLoadVersion::FrontlineStockpiles),
+	SaveLoad::Array<VarFileType::U32, frontline::RESOURCE_COUNT>("monthly_demand", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.demand), SaveLoadVersion::FrontlineResourceCycle),
+	SaveLoad::Array<VarFileType::U32, frontline::RESOURCE_COUNT>("monthly_consumed", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.consumed), SaveLoadVersion::FrontlineResourceCycle),
+	SaveLoad::Variable<VarFileType::U32>("monthly_equipment", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.equipment_produced), SaveLoadVersion::FrontlineResourceCycle),
+	SaveLoad::Variable<VarFileType::Bool>("monthly_completed", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.completed), SaveLoadVersion::FrontlineResourceCycle),
 };
 
 struct FCTNChunkHandler : ChunkHandler {
@@ -467,6 +471,7 @@ struct FCTNChunkHandler : ChunkHandler {
 				catalog.SetCapital(id, record.capital);
 			}
 			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineStockpiles) && !catalog.RestoreStockpile(id, record.stockpile)) SlErrorCorrupt("Invalid faction stockpile");
+			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineResourceCycle) && !catalog.RestoreMonthlyReport(id, record.last_month)) SlErrorCorrupt("Invalid monthly resource report");
 		}
 		catalog.MarkLoaded();
 	}
