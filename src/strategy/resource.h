@@ -67,6 +67,13 @@ constexpr std::optional<Resource> ResourceForCargoLabel(std::string_view label)
 	return std::nullopt;
 }
 
+/** RESOURCE_COUNT means all mapped strategic resources; other valid values select one. */
+constexpr bool WarehouseAcceptsLabel(uint8_t selection, std::string_view label)
+{
+	const auto resource = ResourceForCargoLabel(label);
+	return resource.has_value() && (selection == RESOURCE_COUNT || selection == static_cast<uint8_t>(*resource));
+}
+
 /** Delivery credits saturate at capacity; return the quantity actually credited. */
 constexpr uint32_t CreditDelivery(Stockpile &stock, Resource resource, uint32_t accepted)
 {
