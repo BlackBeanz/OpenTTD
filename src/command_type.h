@@ -381,6 +381,9 @@ enum class Commands : uint8_t {
 	RemoveLeagueTableElement, ///< remove a league table element
 
 	SetTownFaction, ///< Assign a political faction in the scenario editor.
+	CreateFaction, ///< Create a named faction in the scenario editor.
+	RenameFaction, ///< Rename a faction in the scenario editor.
+	DeleteFaction, ///< Delete an empty faction in the scenario editor.
 
 	End, ///< @important Must ALWAYS be on the end of this list!! (period)
 };
