@@ -33,6 +33,7 @@
 #include "../core/string_consumer.hpp"
 #include "../vehicle_base.h"
 #include "../company_func.h"
+#include "../company_base.h"
 #include "../timer/timer_game_economy.h"
 #include "../roadstop_base.h"
 #include "../linkgraph/linkgraph.h"
@@ -3275,6 +3276,9 @@ static SaveLoadResult DoLoad(std::shared_ptr<LoadFilter> reader, bool load_check
 		}
 		for (const Station *station : Station::Iterate()) {
 			if (!frontline::_faction_catalog.Contains(station->warehouse_faction) || station->warehouse_resource > frontline::RESOURCE_COUNT) SlErrorCorrupt("Invalid strategic warehouse designation");
+		}
+		for (const Company *company : Company::Iterate()) {
+			if (!frontline::_faction_catalog.Contains(company->political_faction)) SlErrorCorrupt("Invalid company political faction");
 		}
 		SlFixPointers();
 	}
