@@ -342,6 +342,21 @@ static void ShowTownAuthorityWindow(uint town)
 }
 
 
+/** Names for the fixed political roster, in FactionID order. */
+static constexpr StringID _frontline_faction_names[] = {
+	STR_FRONTLINE_FACTION_NEUTRAL,
+	STR_FRONTLINE_FACTION_NORTHERN,
+	STR_FRONTLINE_FACTION_SOUTHERN,
+};
+
+/** Town directory filter options. Index zero means all towns. */
+static constexpr StringID _frontline_faction_filters[] = {
+	STR_FRONTLINE_FACTION_ALL,
+	STR_FRONTLINE_FACTION_NEUTRAL,
+	STR_FRONTLINE_FACTION_NORTHERN,
+	STR_FRONTLINE_FACTION_SOUTHERN,
+};
+
 /** Town view window. */
 struct TownViewWindow : Window {
 private:
@@ -528,7 +543,7 @@ public:
 				break;
 
 			case WID_TV_FACTION:
-				Command<Commands::SetTownFaction>::Post(STR_FRONTLINE_TOWN_FACTION_ERROR, this->town->index, static_cast<uint16_t>(frontline::NextPrototypeFaction(this->town->political_faction)));
+				ShowDropDownMenu(this, _frontline_faction_names, static_cast<int>(this->town->political_faction), WID_TV_FACTION, 0, 0);
 				break;
 
 			case WID_TV_DELETE: // delete town - only available on Scenario editor
@@ -540,6 +555,13 @@ public:
 				break;
 			}
 		}
+	}
+
+	void OnDropdownSelect(WidgetID widget, int index, int) override
+	{
+		if (widget != WID_TV_FACTION || _game_mode != GameMode::Editor || _networking) return;
+		if (index < 0 || index >= static_cast<int>(std::size(_frontline_faction_names))) return;
+		Command<Commands::SetTownFaction>::Post(STR_FRONTLINE_TOWN_FACTION_ERROR, this->town->index, static_cast<uint16_t>(index));
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
@@ -691,7 +713,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_editor_view_wid
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_EXPAND_ROADS), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_TOWN_VIEW_EXPAND_ROADS_BUTTON, STR_TOWN_VIEW_EXPAND_ROADS_TOOLTIP),
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
-		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_FACTION), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_FRONTLINE_TOWN_FACTION_BUTTON, STR_FRONTLINE_TOWN_FACTION_TOOLTIP),
+		NWidget(WWT_DROPDOWN, Colours::Brown, WID_TV_FACTION), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_FRONTLINE_TOWN_FACTION_BUTTON, STR_FRONTLINE_TOWN_FACTION_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_DELETE), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_TOWN_VIEW_DELETE_BUTTON, STR_TOWN_VIEW_DELETE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::Brown, WID_TV_CATCHMENT), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_BUTTON_CATCHMENT, STR_TOOLTIP_CATCHMENT),
 		NWidget(WWT_RESIZEBOX, Colours::Brown),
@@ -730,6 +752,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_SORT_CRITERIA), SetToolTip(STR_TOOLTIP_SORT_CRITERIA),
 				NWidget(WWT_EDITBOX, Colours::Brown, WID_TD_FILTER), SetFill(1, 0), SetResize(1, 0), SetStringTip(STR_LIST_FILTER_OSKTITLE, STR_LIST_FILTER_TOOLTIP),
 			EndContainer(),
+			NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FACTION_FILTER), SetToolTip(STR_FRONTLINE_FACTION_FILTER_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown),
@@ -759,6 +782,7 @@ private:
 	};
 	static const std::initializer_list<GUITownList::SortFunction * const> sorter_funcs; ///< Functions to sort towns.
 
+	int faction_filter = 0; ///< Zero for all; otherwise faction ID plus one.
 	StringFilter string_filter{}; ///< Filter for towns
 	QueryString townname_editbox; ///< Filter editbox
 
@@ -773,6 +797,7 @@ private:
 			this->towns.reserve(Town::GetNumItems());
 
 			for (const Town *t : Town::Iterate()) {
+				if (this->faction_filter != 0 && static_cast<int>(t->political_faction) + 1 != this->faction_filter) continue;
 				if (this->string_filter.IsEmpty()) {
 					this->towns.push_back(t);
 					continue;
@@ -880,8 +905,15 @@ public:
 			case WID_TD_CAPTION:
 				return GetString(STR_TOWN_DIRECTORY_CAPTION, this->vscroll->GetCount(), Town::GetNumItems());
 
-			case WID_TD_WORLD_POPULATION:
-				return GetString(STR_TOWN_POPULATION, GetWorldPopulation());
+			case WID_TD_WORLD_POPULATION: {
+				if (this->faction_filter == 0 && this->string_filter.IsEmpty()) return GetString(STR_TOWN_POPULATION, GetWorldPopulation());
+				uint64_t population = 0;
+				for (const Town *t : this->towns) population += t->cache.population;
+				return GetString(STR_FRONTLINE_LISTED_POPULATION, static_cast<uint64_t>(this->towns.size()), population);
+			}
+
+			case WID_TD_FACTION_FILTER:
+				return GetString(_frontline_faction_filters[this->faction_filter]);
 
 			case WID_TD_SORT_CRITERIA:
 				return GetString(TownDirectoryWindow::sorter_names[this->towns.SortType()]);
@@ -983,8 +1015,16 @@ public:
 				size = maxdim(size, d);
 				break;
 			}
+			case WID_TD_FACTION_FILTER: {
+				Dimension d = GetStringListBoundingBox(_frontline_faction_filters);
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
 			case WID_TD_WORLD_POPULATION: {
 				Dimension d = GetStringBoundingBox(GetString(STR_TOWN_POPULATION, GetParamMaxDigits(10)));
+				d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_LISTED_POPULATION, GetParamMaxDigits(5), GetParamMaxDigits(15))));
 				d.width += padding.width;
 				d.height += padding.height;
 				size = maxdim(size, d);
@@ -1010,6 +1050,10 @@ public:
 				this->SetDirty();
 				break;
 
+			case WID_TD_FACTION_FILTER:
+				ShowDropDownMenu(this, _frontline_faction_filters, this->faction_filter, WID_TD_FACTION_FILTER, 0, 0);
+				break;
+
 			case WID_TD_SORT_CRITERIA: // Click on sort criteria dropdown
 				ShowDropDownMenu(this, TownDirectoryWindow::sorter_names, this->towns.SortType(), WID_TD_SORT_CRITERIA, 0, 0);
 				break;
@@ -1032,6 +1076,14 @@ public:
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_TD_FACTION_FILTER) {
+			if (index < 0 || index >= static_cast<int>(std::size(_frontline_faction_filters))) return;
+			this->faction_filter = index;
+			this->towns.ForceRebuild();
+			this->BuildSortTownList();
+			this->SetDirty();
+			return;
+		}
 		if (widget != WID_TD_SORT_CRITERIA) return;
 
 		if (this->towns.SortType() != index) {
