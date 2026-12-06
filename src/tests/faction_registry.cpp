@@ -8,6 +8,19 @@
 
 #include "../safeguards.h"
 
+TEST_CASE("Frontline faction registry - prototype roster")
+{
+	using namespace frontline;
+	CHECK(IsPrototypeFaction(FactionID::Neutral));
+	CHECK(IsPrototypeFaction(FactionID::NorthernFederation));
+	CHECK(IsPrototypeFaction(FactionID::SouthernRepublic));
+	CHECK_FALSE(IsPrototypeFaction(FactionID{3}));
+	CHECK_FALSE(IsPrototypeFaction(FactionID{65535}));
+	CHECK(NextPrototypeFaction(FactionID::Neutral) == FactionID::NorthernFederation);
+	CHECK(NextPrototypeFaction(FactionID::NorthernFederation) == FactionID::SouthernRepublic);
+	CHECK(NextPrototypeFaction(FactionID::SouthernRepublic) == FactionID::Neutral);
+}
+
 TEST_CASE("Frontline faction registry - faction identity")
 {
 	using namespace frontline;
