@@ -30,6 +30,14 @@ constexpr bool ValidStockpile(const Stockpile &stock)
 	return true;
 }
 
+constexpr bool EmptyStockpile(const Stockpile &stock)
+{
+	for (uint32_t value : stock) {
+		if (value != 0) return false;
+	}
+	return true;
+}
+
 /** Parse only unsigned decimal quantities, checking bounds before multiplication. */
 constexpr std::optional<uint32_t> ParseStockpileAmount(std::string_view text)
 {
