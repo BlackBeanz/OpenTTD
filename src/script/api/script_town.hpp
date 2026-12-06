@@ -195,6 +195,13 @@ public:
 	static TileIndex GetLocation(TownID town_id);
 
 	/**
+	 * Return the town's political affiliation, zero for neutral or -1 for an invalid town.
+	 * @param town_id Town to inspect.
+	 * @return Political faction ID.
+	 */
+	static SQInteger GetFactionID(TownID town_id);
+
+	/**
 	 * Get the total last economy-month's production of the given cargo at a town.
 	 * @param town_id The index of the town.
 	 * @param cargo_type The index of the cargo.
