@@ -384,6 +384,21 @@ public:
 	static TileIndex GetFactionCapital(ScriptCompany::CompanyID company);
 
 	/**
+	 * Return the political faction ID, zero for neutral or -1 for an invalid company.
+	 * @param company The company to inspect.
+	 * @return Political faction ID.
+	 */
+	static SQInteger GetFactionID(ScriptCompany::CompanyID company);
+
+	/**
+	 * Check the current company's additional political construction permission.
+	 * Ordinary terrain, ownership and construction costs are not checked.
+	 * @param tile Construction tile.
+	 * @return True when political construction policy permits the tile.
+	 */
+	static bool CanBuildFactionRoadAt(TileIndex tile);
+
+	/**
 	 * Set whether autorenew is enabled for your company.
 	 * @param autorenew The new autorenew status.
 	 * @game @pre ScriptCompanyMode::IsValid().
