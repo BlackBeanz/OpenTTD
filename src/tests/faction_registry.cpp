@@ -21,6 +21,22 @@ TEST_CASE("Frontline faction registry - prototype roster")
 	CHECK(NextPrototypeFaction(FactionID::SouthernRepublic) == FactionID::Neutral);
 }
 
+TEST_CASE("Frontline faction registry - directory filtering")
+{
+	using namespace frontline;
+	CHECK(MatchesPrototypeFactionFilter(FactionID::Neutral, 0));
+	CHECK(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 0));
+	CHECK(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 0));
+	CHECK(MatchesPrototypeFactionFilter(FactionID::Neutral, 1));
+	CHECK(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 2));
+	CHECK(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 3));
+	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::Neutral, 2));
+	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::NorthernFederation, 3));
+	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::SouthernRepublic, 1));
+	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID{3}, 4));
+	CHECK_FALSE(MatchesPrototypeFactionFilter(FactionID::Neutral, -1));
+}
+
 TEST_CASE("Frontline faction registry - faction identity")
 {
 	using namespace frontline;

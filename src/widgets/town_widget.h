@@ -18,7 +18,8 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_FILTER,           ///< Filter of name.
 	WID_TD_LIST,             ///< List of towns.
 	WID_TD_SCROLLBAR,        ///< Scrollbar for the town list.
-	WID_TD_WORLD_POPULATION, ///< The world's population.
+	WID_TD_WORLD_POPULATION, ///< World or filtered population.
+	WID_TD_FACTION_FILTER, ///< Filter towns by political faction.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */
@@ -46,7 +47,7 @@ enum TownViewWidgets : WidgetID {
 	WID_TV_EXPAND_ROADS, ///< Expand roads of this town (scenario editor only).
 	WID_TV_DELETE,         ///< Delete this town (scenario editor only).
 	WID_TV_GRAPH,
-	WID_TV_FACTION, ///< Cycle political affiliation (scenario editor only).
+	WID_TV_FACTION, ///< Select political affiliation (scenario editor only).
 };
 
 /** Widgets of the #FoundTownWindow class. */

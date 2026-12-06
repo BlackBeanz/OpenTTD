@@ -3363,6 +3363,7 @@ CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t fac
 	if (flags.Test(DoCommandFlag::Execute)) {
 		t->political_faction = faction;
 		InvalidateWindowData(WindowClass::TownView, town_id);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
 	}
 	return CommandCost();
 }
