@@ -730,6 +730,8 @@ public:
 		SaveLoad::StructList<SlRoadStopTileData>("speclist", SaveLoadVersion::NewGRFRoadStops, SaveLoadVersion::RoadStopTileData),
 		SaveLoad::StructList<SlStationGoods>("goods"),
 		SaveLoad::Variable<VarFileType::U64>("valid_cargo_history", SLE_OBJECT_ADDRESS(Station, valid_cargo_history)),
+		SaveLoad::Variable<VarFileType::U16>("warehouse_faction", SLE_OBJECT_ADDRESS(Station, warehouse_faction), SaveLoadVersion::FrontlineWarehouses),
+		SaveLoad::Variable<VarFileType::U8>("warehouse_resource", SLE_OBJECT_ADDRESS(Station, warehouse_resource), SaveLoadVersion::FrontlineWarehouses),
 	};
 	static inline const SaveLoadCompatTable compat_description = _station_normal_sl_compat;
 
