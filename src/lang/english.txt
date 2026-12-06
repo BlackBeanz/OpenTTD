@@ -3810,6 +3810,17 @@ STR_FRONTLINE_FACTION_DELETE                                    :{BLACK}Delete f
 STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns
 STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; reassign all its towns first
 STR_FRONTLINE_FACTION_NAME_ERROR                                :Cannot create or rename faction; choose a unique valid name
+STR_FRONTLINE_TOWN_CAPITAL_FACTION                              :{BLACK}Capital of: {ORANGE}{RAW_STRING}
+STR_FRONTLINE_CAPITAL_BUTTON                                    :{BLACK}Capital
+STR_FRONTLINE_CAPITAL_TOOLTIP                                   :{BLACK}Set this town as faction capital, or clear its capital designation
+STR_FRONTLINE_CAPITAL_ERROR                                     :Cannot set faction capital
+STR_FRONTLINE_CAPITAL_NONE                                      :{BLACK}No capital
+STR_FRONTLINE_CAPITAL_NAME                                      :{BLACK}Capital: {TOWN}
+STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP                              :{BLACK}Centre the main view on the selected faction's capital
+STR_FRONTLINE_DIRECTORY_CAPITAL                                 :{RAW_STRING} (Capital)
+STR_FRONTLINE_COLOUR_BUTTON                                     :Colour
+STR_FRONTLINE_COLOUR_TOOLTIP                                    :{BLACK}Set the selected faction's political display colour
+STR_FRONTLINE_COLOUR_ERROR                                      :Cannot change faction colour
 STR_TOWN_VIEW_CARGO_LAST_MONTH_MAX                              :{BLACK}{CARGO_LIST} last month: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_LAST_MINUTE_MAX                             :{BLACK}{CARGO_LIST} last minute: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_FOR_TOWNGROWTH                              :{BLACK}Cargo needed for town growth:

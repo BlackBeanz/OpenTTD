@@ -3268,6 +3268,11 @@ static SaveLoadResult DoLoad(std::shared_ptr<LoadFilter> reader, bool load_check
 		for (const Town *town : Town::Iterate()) {
 			if (!frontline::_faction_catalog.Contains(town->political_faction)) SlErrorCorrupt("Invalid Frontline town faction");
 		}
+		for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+			if (record.capital == frontline::NO_CAPITAL) continue;
+			const Town *capital = Town::GetIfValid(TownID(record.capital));
+			if (capital == nullptr || capital->political_faction != id) SlErrorCorrupt("Invalid faction capital");
+		}
 		SlFixPointers();
 	}
 

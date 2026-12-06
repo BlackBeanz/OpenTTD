@@ -123,6 +123,8 @@ Town::~Town()
 {
 	if (CleaningPool()) return;
 
+	frontline::_faction_catalog.ClearCapitalForTown(this->index.base());
+
 	/* Delete town authority window
 	 * and remove from list of sorted towns */
 	CloseWindowById(WindowClass::TownView, this->index);
@@ -3392,6 +3394,40 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	return CommandCost();
 }
 
+/** Edit a faction's visual identity in the offline scenario editor. */
+CommandCost CmdSetFactionColour(DoCommandFlags flags, uint16_t faction_id, uint8_t colour)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto id = static_cast<frontline::FactionID>(faction_id);
+	auto &catalog = frontline::_faction_catalog;
+	if (catalog.Find(id) == nullptr || !frontline::ValidFactionColour(colour)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.SetColour(id, colour);
+		InvalidateWindowClassesData(WindowClass::TownView);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
+/** Designate an affiliated town as capital, or clear the capital with an invalid TownID. */
+CommandCost CmdSetFactionCapital(DoCommandFlags flags, uint16_t faction_id, TownID town_id)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto id = static_cast<frontline::FactionID>(faction_id);
+	auto &catalog = frontline::_faction_catalog;
+	if (catalog.Find(id) == nullptr) return CMD_ERROR;
+	if (town_id != TownID::Invalid()) {
+		const Town *town = Town::GetIfValid(town_id);
+		if (town == nullptr || town->political_faction != id) return CMD_ERROR;
+	}
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.SetCapital(id, town_id.base());
+		InvalidateWindowClassesData(WindowClass::TownView);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
 /**
  * Set a town's political affiliation in the offline scenario editor.
  * @param flags Type of operation.
@@ -3409,6 +3445,7 @@ CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t fac
 	if (!frontline::_faction_catalog.Contains(faction)) return CMD_ERROR;
 
 	if (flags.Test(DoCommandFlag::Execute)) {
+		if (t->political_faction != faction) frontline::_faction_catalog.ClearCapitalForTown(town_id.base());
 		t->political_faction = faction;
 		InvalidateWindowData(WindowClass::TownView, town_id);
 		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);

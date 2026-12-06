@@ -23,6 +23,8 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_FACTION_NEW, ///< Create a named faction.
 	WID_TD_FACTION_RENAME, ///< Rename selected faction.
 	WID_TD_FACTION_DELETE, ///< Delete selected empty faction.
+	WID_TD_FACTION_COLOUR, ///< Select political colour.
+	WID_TD_FACTION_CAPITAL, ///< Locate selected faction capital.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */
@@ -51,6 +53,7 @@ enum TownViewWidgets : WidgetID {
 	WID_TV_DELETE,         ///< Delete this town (scenario editor only).
 	WID_TV_GRAPH,
 	WID_TV_FACTION, ///< Select political affiliation (scenario editor only).
+	WID_TV_CAPITAL, ///< Toggle capital designation in editor.
 };
 
 /** Widgets of the #FoundTownWindow class. */

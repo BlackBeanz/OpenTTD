@@ -39,9 +39,22 @@ constexpr FactionID NextPrototypeFaction(FactionID faction)
 		default: return FactionID::Neutral;
 	}
 }
+/** Stable palette index (matches OpenTTD's 16 company colours). */
+inline constexpr uint8_t FACTION_COLOUR_COUNT = 16;
+inline constexpr uint16_t NO_CAPITAL = 0xFFFF;
+constexpr bool ValidFactionColour(uint8_t colour) { return colour < FACTION_COLOUR_COUNT; }
+constexpr uint8_t DefaultFactionColour(FactionID id)
+{
+	if (id == FactionID::NorthernFederation) return 8; // Blue
+	if (id == FactionID::SouthernRepublic) return 4; // Red
+	return 14; // Grey
+}
+
 /** Scenario-owned faction record. Neutral is implicit and never stored. */
 struct FactionRecord {
 	std::string name;
+	uint8_t colour = 14;
+	uint16_t capital = NO_CAPITAL;
 };
 
 /** Ordered persistent catalog; town objects remain the affiliation authority. */
@@ -89,7 +102,7 @@ public:
 	{
 		const int number = static_cast<int>(id);
 		if (number < 1 || number > MAX_FACTIONS || this->Contains(id) || !this->NameAvailable(name)) return false;
-		return this->records.emplace(id, FactionRecord{name}).second;
+		return this->records.emplace(id, FactionRecord{name, DefaultFactionColour(id), NO_CAPITAL}).second;
 	}
 
 	bool Rename(FactionID id, const std::string &name)
@@ -98,6 +111,36 @@ public:
 		if (it == this->records.end() || !this->NameAvailable(name, id)) return false;
 		it->second.name = name;
 		return true;
+	}
+
+	bool SetColour(FactionID id, uint8_t colour)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || !ValidFactionColour(colour)) return false;
+		it->second.colour = colour;
+		return true;
+	}
+
+	/** Engine caller validates that a non-sentinel town exists and belongs to this faction. */
+	bool SetCapital(FactionID id, uint16_t town)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end()) return false;
+		it->second.capital = town;
+		return true;
+	}
+
+	bool ClearCapitalForTown(uint16_t town)
+	{
+		if (town == NO_CAPITAL) return false;
+		bool changed = false;
+		for (auto &[id, record] : this->records) {
+			if (record.capital == town) {
+				record.capital = NO_CAPITAL;
+				changed = true;
+			}
+		}
+		return changed;
 	}
 
 	bool Remove(FactionID id) { return this->records.erase(id) != 0; }

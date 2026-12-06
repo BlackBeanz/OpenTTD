@@ -40,6 +40,7 @@
 #include "fios.h"
 #include "stringfilter_type.h"
 #include "dropdown_func.h"
+#include "palette_func.h"
 #include "town_kdtree.h"
 #include "town_cmd.h"
 #include "timer/timer.h"
@@ -349,6 +350,31 @@ static std::string GetFrontlineFactionName(frontline::FactionID id)
 	return record == nullptr ? GetString(STR_FRONTLINE_FACTION_NEUTRAL) : record->name;
 }
 
+/** Faction palette indices intentionally match the engine colour enum. */
+static_assert(to_underlying(Colours::End) == frontline::FACTION_COLOUR_COUNT);
+static_assert(TownID::Invalid().base() == frontline::NO_CAPITAL);
+
+static bool IsFrontlineCapital(const Town *town)
+{
+	const auto *record = frontline::_faction_catalog.Find(town->political_faction);
+	return record != nullptr && record->capital == town->index.base();
+}
+
+static Colours GetFrontlineTownColour(const Town *town)
+{
+	const auto *record = frontline::_faction_catalog.Find(town->political_faction);
+	return record == nullptr ? Colours::Grey : static_cast<Colours>(record->colour);
+}
+
+static DropDownList GetFrontlineColourList()
+{
+	DropDownList list;
+	for (Colours colour : EnumRange(Colours::End)) {
+		list.push_back(MakeDropDownListStringItem(STR_COLOUR_DARK_BLUE + to_underlying(colour), colour));
+	}
+	return list;
+}
+
 /** Assignment results are faction IDs; directory results are IDs plus one (0 = all). */
 static DropDownList GetFrontlineFactionList(bool directory)
 {
@@ -384,7 +410,7 @@ public:
 
 	std::string GetPoliticalFactionString() const
 	{
-		return GetString(STR_FRONTLINE_TOWN_NAMED_FACTION, GetFrontlineFactionName(this->town->political_faction));
+		return GetString(IsFrontlineCapital(this->town) ? STR_FRONTLINE_TOWN_CAPITAL_FACTION : STR_FRONTLINE_TOWN_NAMED_FACTION, GetFrontlineFactionName(this->town->political_faction));
 	}
 
 	TownViewWindow(WindowDesc &desc, WindowNumber window_number) : Window(desc)
@@ -420,6 +446,10 @@ public:
 	{
 		extern const Town *_viewport_highlight_town;
 		this->SetWidgetLoweredState(WID_TV_CATCHMENT, _viewport_highlight_town == this->town);
+		if (_game_mode == GameMode::Editor) {
+			this->SetWidgetDisabledState(WID_TV_CAPITAL, _networking || this->town->political_faction == frontline::FactionID::Neutral);
+			this->SetWidgetLoweredState(WID_TV_CAPITAL, IsFrontlineCapital(this->town));
+		}
 
 		this->DrawWidgets();
 	}
@@ -434,7 +464,11 @@ public:
 		tr.top += GetCharacterHeight(FontSize::Normal);
 
 		if (this->ShowPoliticalFaction()) {
-			DrawString(tr, this->GetPoliticalFactionString());
+			const bool rtl = _current_text_dir == TD_RTL;
+			const int swatch_size = GetCharacterHeight(FontSize::Normal) - 2;
+			const int x = tr.WithWidth(swatch_size, rtl).left;
+			GfxFillRect(x, tr.top + 1, x + swatch_size - 1, tr.top + swatch_size, GetColourGradient(GetFrontlineTownColour(this->town), Shade::Normal));
+			DrawString(tr.Indent(swatch_size + WidgetDimensions::scaled.hsep_normal, rtl), this->GetPoliticalFactionString());
 			tr.top += GetCharacterHeight(FontSize::Normal);
 		}
 
@@ -551,6 +585,11 @@ public:
 
 			case WID_TV_FACTION:
 				ShowDropDownList(this, GetFrontlineFactionList(false), static_cast<int>(this->town->political_faction), WID_TV_FACTION);
+				break;
+
+			case WID_TV_CAPITAL:
+				if (_game_mode != GameMode::Editor || _networking || this->town->political_faction == frontline::FactionID::Neutral) return;
+				Command<Commands::SetFactionCapital>::Post(STR_FRONTLINE_CAPITAL_ERROR, static_cast<uint16_t>(this->town->political_faction), IsFrontlineCapital(this->town) ? TownID::Invalid() : this->town->index);
 				break;
 
 			case WID_TV_DELETE: // delete town - only available on Scenario editor
@@ -721,6 +760,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_editor_view_wid
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_DROPDOWN, Colours::Brown, WID_TV_FACTION), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_FRONTLINE_TOWN_FACTION_BUTTON, STR_FRONTLINE_TOWN_FACTION_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::Brown, WID_TV_CAPITAL), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_FRONTLINE_CAPITAL_BUTTON, STR_FRONTLINE_CAPITAL_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_DELETE), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_TOWN_VIEW_DELETE_BUTTON, STR_TOWN_VIEW_DELETE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::Brown, WID_TV_CATCHMENT), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_BUTTON_CATCHMENT, STR_TOOLTIP_CATCHMENT),
 		NWidget(WWT_RESIZEBOX, Colours::Brown),
@@ -764,6 +804,10 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_NEW), SetStringTip(STR_FRONTLINE_FACTION_NEW, STR_FRONTLINE_FACTION_NEW_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_RENAME), SetStringTip(STR_FRONTLINE_FACTION_RENAME, STR_FRONTLINE_FACTION_RENAME_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_DELETE), SetStringTip(STR_FRONTLINE_FACTION_DELETE, STR_FRONTLINE_FACTION_DELETE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+			EndContainer(),
+			NWidget(NWID_HORIZONTAL),
+				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FACTION_COLOUR), SetToolTip(STR_FRONTLINE_COLOUR_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_FACTION_CAPITAL), SetStringTip(STR_FRONTLINE_CAPITAL_NONE, STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
@@ -929,6 +973,17 @@ public:
 				return GetString(STR_FRONTLINE_LISTED_POPULATION, static_cast<uint64_t>(this->towns.size()), population);
 			}
 
+			case WID_TD_FACTION_COLOUR: {
+				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+				return record == nullptr ? GetString(STR_FRONTLINE_COLOUR_BUTTON) : GetString(STR_COLOUR_DARK_BLUE + record->colour);
+			}
+
+			case WID_TD_FACTION_CAPITAL: {
+				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+				const Town *capital = record != nullptr && record->capital != frontline::NO_CAPITAL ? Town::GetIfValid(TownID(record->capital)) : nullptr;
+				return capital == nullptr ? GetString(STR_FRONTLINE_CAPITAL_NONE) : GetString(STR_FRONTLINE_CAPITAL_NAME, capital->index);
+			}
+
 			case WID_TD_FACTION_FILTER:
 				return this->faction_filter <= 0 || !IsFrontlineFilterValid(this->faction_filter) ? GetString(STR_FRONTLINE_FACTION_ALL) : GetFrontlineFactionName(static_cast<frontline::FactionID>(this->faction_filter - 1));
 
@@ -948,7 +1003,8 @@ public:
 	 */
 	static std::string GetTownString(const Town *t, uint64_t population)
 	{
-		return GetString(t->larger_town ? STR_TOWN_DIRECTORY_CITY : STR_TOWN_DIRECTORY_TOWN, t->index, population);
+		auto text = GetString(t->larger_town ? STR_TOWN_DIRECTORY_CITY : STR_TOWN_DIRECTORY_TOWN, t->index, population);
+		return IsFrontlineCapital(t) ? GetString(STR_FRONTLINE_DIRECTORY_CAPITAL, text) : text;
 	}
 
 	void DrawWidget(const Rect &r, WidgetID widget) const override
@@ -970,6 +1026,9 @@ public:
 				Dimension icon_size = GetSpriteSize(SPR_TOWN_RATING_GOOD);
 				int icon_x = tr.WithWidth(icon_size.width, rtl).left;
 				tr = tr.Indent(icon_size.width + WidgetDimensions::scaled.hsep_normal, rtl);
+				const auto square_size = GetSpriteSize(SPR_SQUARE);
+				const int square_x = tr.WithWidth(square_size.width, rtl).left;
+				tr = tr.Indent(square_size.width + WidgetDimensions::scaled.hsep_normal, rtl);
 
 				auto [first, last] = this->vscroll->GetVisibleRangeIterators(this->towns);
 				for (auto it = first; it != last; ++it) {
@@ -986,6 +1045,8 @@ public:
 						DrawSprite(icon, PAL_NONE, icon_x, tr.top + (this->resize.step_height - icon_size.height) / 2);
 					}
 
+					const int square_y = tr.top + (this->resize.step_height - square_size.height) / 2;
+					GfxFillRect(square_x, square_y, square_x + square_size.width - 1, square_y + square_size.height - 1, GetColourGradient(GetFrontlineTownColour(t), Shade::Normal));
 					DrawString(tr.left, tr.right, tr.top + (this->resize.step_height - GetCharacterHeight(FontSize::Normal)) / 2, GetTownString(t, t->cache.population));
 
 					tr.top += this->resize.step_height;
@@ -1023,10 +1084,27 @@ public:
 					d = maxdim(d, GetStringBoundingBox(GetTownString(t, max_value)));
 				}
 				Dimension icon_size = GetSpriteSize(SPR_TOWN_RATING_GOOD);
-				d.width += icon_size.width + 2;
-				d.height = std::max(d.height, icon_size.height);
+				const auto square_size = GetSpriteSize(SPR_SQUARE);
+				d.width += icon_size.width + square_size.width + 2 * WidgetDimensions::scaled.hsep_normal;
+				d.height = std::max({d.height, icon_size.height, square_size.height});
 				fill.height = resize.height = d.height;
 				d.height *= 5;
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_TD_FACTION_COLOUR: {
+				Dimension d = GetDropDownListDimension(GetFrontlineColourList());
+				d = maxdim(d, GetStringBoundingBox(STR_FRONTLINE_COLOUR_BUTTON));
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_TD_FACTION_CAPITAL: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_CAPITAL_NONE);
+				for (const Town *town : Town::Iterate()) d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_CAPITAL_NAME, town->index)));
 				d.width += padding.width;
 				d.height += padding.height;
 				size = maxdim(size, d);
@@ -1071,6 +1149,22 @@ public:
 				ShowDropDownList(this, GetFrontlineFactionList(true), this->faction_filter, WID_TD_FACTION_FILTER);
 				break;
 
+			case WID_TD_FACTION_COLOUR: {
+				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1) return;
+				const auto *record = frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1));
+				if (record != nullptr) ShowDropDownList(this, GetFrontlineColourList(), record->colour, WID_TD_FACTION_COLOUR);
+				break;
+			}
+
+			case WID_TD_FACTION_CAPITAL: {
+				if (this->faction_filter <= 1) return;
+				const auto *record = frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1));
+				if (record == nullptr || record->capital == frontline::NO_CAPITAL) return;
+				const Town *capital = Town::GetIfValid(TownID(record->capital));
+				if (capital != nullptr) ScrollMainWindowToTile(capital->xy);
+				break;
+			}
+
 			case WID_TD_FACTION_NEW:
 				if (_game_mode != GameMode::Editor || _networking) return;
 				this->faction_name_query = frontline::FactionID::Neutral;
@@ -1110,6 +1204,11 @@ public:
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_TD_FACTION_COLOUR) {
+			if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1 || index < 0 || index >= frontline::FACTION_COLOUR_COUNT) return;
+			Command<Commands::SetFactionColour>::Post(STR_FRONTLINE_COLOUR_ERROR, static_cast<uint16_t>(this->faction_filter - 1), static_cast<uint8_t>(index));
+			return;
+		}
 		if (widget == WID_TD_FACTION_FILTER) {
 			if (!IsFrontlineFilterValid(index)) return;
 			this->faction_filter = index;
@@ -1147,6 +1246,9 @@ public:
 		this->SetWidgetDisabledState(WID_TD_FACTION_NEW, !editable || !frontline::_faction_catalog.FreeID().has_value());
 		this->SetWidgetDisabledState(WID_TD_FACTION_RENAME, !editable || !selected);
 		this->SetWidgetDisabledState(WID_TD_FACTION_DELETE, !editable || !selected);
+		this->SetWidgetDisabledState(WID_TD_FACTION_COLOUR, !editable || !selected);
+		const auto *record = selected ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+		this->SetWidgetDisabledState(WID_TD_FACTION_CAPITAL, record == nullptr || record->capital == frontline::NO_CAPITAL);
 		this->DrawWidgets();
 	}
 

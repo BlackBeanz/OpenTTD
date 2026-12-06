@@ -384,6 +384,8 @@ enum class Commands : uint8_t {
 	CreateFaction, ///< Create a named faction in the scenario editor.
 	RenameFaction, ///< Rename a faction in the scenario editor.
 	DeleteFaction, ///< Delete an empty faction in the scenario editor.
+	SetFactionColour, ///< Set political display colour.
+	SetFactionCapital, ///< Set or clear the capital of a faction.
 
 	End, ///< @important Must ALWAYS be on the end of this list!! (period)
 };
