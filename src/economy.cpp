@@ -1980,6 +1980,28 @@ static const IntervalTimer<TimerGameCalendar> _calendar_inflation_monthly({Timer
 	}
 });
 
+/** Run the strategic economy on the existing economy-month clock, not wall time. */
+static void AdvanceFrontlineResourceMonth()
+{
+	if (_game_mode != GameMode::Normal) return;
+	std::array<bool, frontline::RESOURCE_COUNT> available{};
+	for (CargoType cargo : EnumRange(NUM_CARGO)) {
+		const CargoSpec *cs = CargoSpec::Get(cargo);
+		if (!cs->IsValid()) continue;
+		const auto &label = cs->label;
+		const auto resource = frontline::ResourceForCargoLabel(std::string_view(reinterpret_cast<const char *>(label.data()), label.size()));
+		if (resource.has_value()) available[static_cast<uint8_t>(*resource)] = true;
+	}
+	std::map<frontline::FactionID, uint64_t> populations;
+	for (const Town *town : Town::Iterate()) {
+		if (town->political_faction != frontline::FactionID::Neutral) populations[town->political_faction] += town->cache.population;
+	}
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		frontline::_faction_catalog.AdvanceResourceMonth(id, populations[id], available);
+	}
+	SetWindowDirty(WindowClass::TownDirectory, 0);
+}
+
 /**
  * Every economy month update of company economic data, plus economy fluctuations.
  */
@@ -1988,6 +2010,7 @@ static const IntervalTimer<TimerGameEconomy> _economy_companies_monthly({ TimerG
 	CompaniesGenStatistics();
 	CompaniesPayInterest();
 	HandleEconomyFluctuations();
+	AdvanceFrontlineResourceMonth();
 });
 
 static void DoAcquireCompany(Company *c, bool hostile_takeover)
