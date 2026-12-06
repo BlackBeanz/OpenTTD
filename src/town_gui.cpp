@@ -350,6 +350,21 @@ private:
 public:
 	static const int WID_TV_HEIGHT_NORMAL = 150;
 
+	/** Display political affiliation in the editor or for affiliated towns. */
+	bool ShowPoliticalFaction() const
+	{
+		return _game_mode == GameMode::Editor || this->town->political_faction != frontline::FactionID::Neutral;
+	}
+
+	StringID GetPoliticalFactionString() const
+	{
+		switch (this->town->political_faction) {
+			case frontline::FactionID::NorthernFederation: return STR_FRONTLINE_TOWN_NORTHERN;
+			case frontline::FactionID::SouthernRepublic: return STR_FRONTLINE_TOWN_SOUTHERN;
+			default: return STR_FRONTLINE_TOWN_NEUTRAL;
+		}
+	}
+
 	TownViewWindow(WindowDesc &desc, WindowNumber window_number) : Window(desc)
 	{
 		this->CreateNestedTree();
@@ -395,6 +410,11 @@ public:
 
 		DrawString(tr, GetString(STR_TOWN_VIEW_POPULATION_HOUSES, this->town->cache.population, this->town->cache.num_houses));
 		tr.top += GetCharacterHeight(FontSize::Normal);
+
+		if (this->ShowPoliticalFaction()) {
+			DrawString(tr, this->GetPoliticalFactionString());
+			tr.top += GetCharacterHeight(FontSize::Normal);
+		}
 
 		StringID str_last_period = TimerGameEconomy::UsingWallclockUnits() ? STR_TOWN_VIEW_CARGO_LAST_MINUTE_MAX : STR_TOWN_VIEW_CARGO_LAST_MONTH_MAX;
 
@@ -507,6 +527,10 @@ public:
 				Command<Commands::ExpandTown>::Post(STR_ERROR_CAN_T_EXPAND_TOWN, static_cast<TownID>(this->window_number), 0, {TownExpandMode::Roads});
 				break;
 
+			case WID_TV_FACTION:
+				Command<Commands::SetTownFaction>::Post(STR_FRONTLINE_TOWN_FACTION_ERROR, this->town->index, static_cast<uint16_t>(frontline::NextPrototypeFaction(this->town->political_faction)));
+				break;
+
 			case WID_TV_DELETE: // delete town - only available on Scenario editor
 				Command<Commands::DeleteTown>::Post(STR_ERROR_TOWN_CAN_T_DELETE, static_cast<TownID>(this->window_number));
 				break;
@@ -535,6 +559,7 @@ public:
 	uint GetDesiredInfoHeight(int width) const
 	{
 		uint aimed_height = static_cast<uint>(1 + CargoSpec::town_production_cargoes[TownProductionEffect::Passengers].size() + CargoSpec::town_production_cargoes[TownProductionEffect::Mail].size()) * GetCharacterHeight(FontSize::Normal);
+		if (this->ShowPoliticalFaction()) aimed_height += GetCharacterHeight(FontSize::Normal);
 
 		bool first = true;
 		for (TownAcceptanceEffect i : EnumRange(TownAcceptanceEffect::End)) {
@@ -666,6 +691,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_editor_view_wid
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_EXPAND_ROADS), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_TOWN_VIEW_EXPAND_ROADS_BUTTON, STR_TOWN_VIEW_EXPAND_ROADS_TOOLTIP),
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
+		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_FACTION), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_FRONTLINE_TOWN_FACTION_BUTTON, STR_FRONTLINE_TOWN_FACTION_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TV_DELETE), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_TOWN_VIEW_DELETE_BUTTON, STR_TOWN_VIEW_DELETE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::Brown, WID_TV_CATCHMENT), SetFill(1, 1), SetResize(1, 0), SetStringTip(STR_BUTTON_CATCHMENT, STR_TOOLTIP_CATCHMENT),
 		NWidget(WWT_RESIZEBOX, Colours::Brown),

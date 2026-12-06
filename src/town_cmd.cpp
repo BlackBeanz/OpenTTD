@@ -54,6 +54,7 @@
 #include "ai/ai.hpp"
 #include "game/game.hpp"
 #include "town_cmd.h"
+#include "network/network.h"
 #include "landscape_cmd.h"
 #include "road_cmd.h"
 #include "terraform_cmd.h"
@@ -3340,6 +3341,29 @@ CommandCost CmdExpandTown(DoCommandFlags flags, TownID town_id, uint32_t grow_am
 		UpdateTownMaxPass(t);
 	}
 
+	return CommandCost();
+}
+
+/**
+ * Set a town's political affiliation in the offline scenario editor.
+ * @param flags Type of operation.
+ * @param town_id Town to assign.
+ * @param faction_id Fixed prototype faction identifier.
+ * @return Empty cost or an error.
+ */
+CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t faction_id)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	Town *t = Town::GetIfValid(town_id);
+	if (t == nullptr) return CMD_ERROR;
+
+	const auto faction = static_cast<frontline::FactionID>(faction_id);
+	if (!frontline::IsPrototypeFaction(faction)) return CMD_ERROR;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		t->political_faction = faction;
+		InvalidateWindowData(WindowClass::TownView, town_id);
+	}
 	return CommandCost();
 }
 
