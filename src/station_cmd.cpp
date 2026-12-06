@@ -61,6 +61,7 @@
 #include "linkgraph/linkgraph_base.h"
 #include "linkgraph/refresh.h"
 #include "station_cmd.h"
+#include "network/network.h"
 #include "waypoint_cmd.h"
 #include "landscape_cmd.h"
 #include "rail_cmd.h"
@@ -623,6 +624,39 @@ static std::pair<CargoArray, CargoTypes> GetAcceptanceAroundStation(const Statio
 	return {acceptance, always_accepted};
 }
 
+/** Warehouse acceptance is separate from ordinary town/industry acceptance. */
+bool StationWarehouseAccepts(const Station *st, CargoType cargo)
+{
+	if (st->warehouse_faction == frontline::FactionID::Neutral || !st->HasWarehouseFreightAccess()) return false;
+	if (frontline::_faction_catalog.Find(st->warehouse_faction) == nullptr) return false;
+	const CargoSpec *cs = CargoSpec::Get(cargo);
+	if (!cs->IsValid() || IsCargoInClass(cargo, CargoClass::Passengers)) return false;
+	const auto &label = cs->label;
+	return frontline::WarehouseAcceptsLabel(st->warehouse_resource, std::string_view(reinterpret_cast<const char *>(label.data()), label.size()));
+}
+
+/** Configure a strategic receiver on an existing freight station in offline play. */
+CommandCost CmdSetStationWarehouse(DoCommandFlags flags, StationID station_id, uint16_t faction_id, uint8_t resource)
+{
+	if (_networking || (_game_mode != GameMode::Normal && _game_mode != GameMode::Editor)) return CMD_ERROR;
+	Station *st = Station::GetIfValid(station_id);
+	if (st == nullptr || !st->HasWarehouseFreightAccess() || resource > frontline::RESOURCE_COUNT) return CMD_ERROR;
+	if (_game_mode != GameMode::Editor) {
+		if (!Company::IsValidID(_current_company)) return CMD_ERROR;
+		CommandCost ret = CheckOwnership(st->owner);
+		if (ret.Failed()) return ret;
+	}
+	const auto faction = static_cast<frontline::FactionID>(faction_id);
+	if (!frontline::_faction_catalog.Contains(faction)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		st->warehouse_faction = faction;
+		st->warehouse_resource = faction == frontline::FactionID::Neutral ? frontline::RESOURCE_COUNT : resource;
+		UpdateStationAcceptance(st, false);
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
 /**
  * Update the acceptance for a station.
  * @param st Station to update
@@ -642,6 +676,7 @@ void UpdateStationAcceptance(Station *st, bool show_msg)
 	/* Adjust in case our station only accepts fewer kinds of goods */
 	for (CargoType cargo : EnumRange(NUM_CARGO)) {
 		uint amt = acceptance[cargo];
+		if (StationWarehouseAccepts(st, cargo)) amt = std::max(amt, 8u);
 
 		/* Make sure the station can accept the goods type. */
 		bool is_passengers = IsCargoInClass(cargo, CargoClass::Passengers);
@@ -796,6 +831,14 @@ void Station::AfterStationTileSetChange(bool adding, StationType type)
 	} else {
 		DeleteStationIfEmpty(this);
 		this->RecomputeCatchment();
+		if (this->warehouse_faction != frontline::FactionID::Neutral) {
+			if (!this->HasWarehouseFreightAccess()) {
+				this->warehouse_faction = frontline::FactionID::Neutral;
+				this->warehouse_resource = frontline::RESOURCE_COUNT;
+			}
+			UpdateStationAcceptance(this, false);
+			SetWindowDirty(WindowClass::StationView, this->index);
+		}
 	}
 
 }
