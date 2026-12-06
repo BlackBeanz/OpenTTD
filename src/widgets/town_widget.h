@@ -29,6 +29,8 @@ enum TownDirectoryWidgets : WidgetID {
 	WID_TD_RESOURCE_EDIT, ///< Edit the selected balance in the scenario editor.
 	WID_TD_RESOURCE_MONTH, ///< Last completed monthly resource demand and consumption.
 	WID_TD_RESOURCE_OUTPUT, ///< Last completed monthly equipment production.
+	WID_TD_FRONT, ///< Configure an abstract campaign front partner.
+	WID_TD_FRONT_STATUS, ///< Last monthly supply results for both front participants.
 };
 
 /** Widgets of the #TownAuthorityWindow class. */
