@@ -10,7 +10,27 @@
 namespace frontline {
 
 /** Political identity, independent of OpenTTD company and tile owners. */
-enum class FactionID : std::uint16_t { Neutral = 0 };
+enum class FactionID : std::uint16_t {
+	Neutral = 0,
+	NorthernFederation = 1,
+	SouthernRepublic = 2,
+};
+
+/** Fixed roster for the first scenario-editor prototype. */
+constexpr bool IsPrototypeFaction(FactionID faction)
+{
+	return faction == FactionID::Neutral || faction == FactionID::NorthernFederation || faction == FactionID::SouthernRepublic;
+}
+
+/** Cycle through the fixed roster, including neutral. */
+constexpr FactionID NextPrototypeFaction(FactionID faction)
+{
+	switch (faction) {
+		case FactionID::Neutral: return FactionID::NorthernFederation;
+		case FactionID::NorthernFederation: return FactionID::SouthernRepublic;
+		default: return FactionID::Neutral;
+	}
+}
 /** Standalone prototype key; the engine adapter must validate live TownIDs. */
 enum class TownKey : std::uint16_t {};
 
