@@ -430,6 +430,8 @@ struct CITYChunkHandler : ChunkHandler {
 /** Scenario-owned faction table; older saves have the reset default roster. */
 static const SaveLoad _faction_desc[] = {
 	SaveLoad::String("name", SLE_OBJECT_ADDRESS(frontline::FactionRecord, name)),
+	SaveLoad::Variable<VarFileType::U8>("colour", SLE_OBJECT_ADDRESS(frontline::FactionRecord, colour), SaveLoadVersion::FrontlineFactionIdentity),
+	SaveLoad::Variable<VarFileType::U16>("capital", SLE_OBJECT_ADDRESS(frontline::FactionRecord, capital), SaveLoadVersion::FrontlineFactionIdentity),
 };
 
 struct FCTNChunkHandler : ChunkHandler {
@@ -457,7 +459,12 @@ struct FCTNChunkHandler : ChunkHandler {
 			if (index < 1 || index > frontline::FactionCatalog::MAX_FACTIONS) SlErrorCorrupt("Invalid faction ID");
 			frontline::FactionRecord record;
 			SlObject(&record, slt);
-			if (!catalog.Insert(static_cast<frontline::FactionID>(index), record.name)) SlErrorCorrupt("Invalid faction record");
+			const auto id = static_cast<frontline::FactionID>(index);
+			if (!catalog.Insert(id, record.name)) SlErrorCorrupt("Invalid faction record");
+			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineFactionIdentity)) {
+				if (!catalog.SetColour(id, record.colour)) SlErrorCorrupt("Invalid faction colour");
+				catalog.SetCapital(id, record.capital);
+			}
 		}
 		catalog.MarkLoaded();
 	}
