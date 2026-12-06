@@ -52,6 +52,33 @@ constexpr std::optional<uint32_t> ParseStockpileAmount(std::string_view text)
 	return value;
 }
 
+/** Explicit cargo-label whitelist. Labels are case-sensitive, independent of cargo slot or display name.
+ * Oil and goods are provisional abstract fuel and industrial-supply proxies.
+ */
+constexpr std::optional<Resource> ResourceForCargoLabel(std::string_view label)
+{
+	if (label == "FOOD") return Resource::Food;
+	if (label == "OIL_" || label == "FUEL" || label == "PETR") return Resource::Fuel;
+	if (label == "STEL") return Resource::Steel;
+	if (label == "COAL") return Resource::Coal;
+	if (label == "BDMT") return Resource::ConstructionMaterials;
+	if (label == "GOOD" || label == "ENSP" || label == "MNSP") return Resource::IndustrialSupplies;
+	if (label == "EQPT") return Resource::Equipment;
+	return std::nullopt;
+}
+
+/** Delivery credits saturate at capacity; return the quantity actually credited. */
+constexpr uint32_t CreditDelivery(Stockpile &stock, Resource resource, uint32_t accepted)
+{
+	if (!ValidResource(resource)) return 0;
+	auto &value = stock[static_cast<uint8_t>(resource)];
+	if (value >= MAX_STOCKPILE) return 0;
+	const uint32_t available = MAX_STOCKPILE - value;
+	const uint32_t credited = accepted < available ? accepted : available;
+	value += credited;
+	return credited;
+}
+
 /** Transactions are all-or-nothing; overflow and underflow leave balances unchanged. */
 constexpr bool SetStockpile(Stockpile &stock, Resource resource, uint32_t amount)
 {

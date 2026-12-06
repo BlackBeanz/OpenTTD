@@ -274,3 +274,66 @@ TEST_CASE("Frontline stockpiles - faction isolation and lifecycle")
 	catalog.Reset();
 	CHECK(EmptyStockpile(catalog.Find(south)->stockpile));
 }
+
+TEST_CASE("Frontline supply - explicit cargo label mapping")
+{
+	using namespace frontline;
+	CHECK(ResourceForCargoLabel("FOOD") == Resource::Food);
+	CHECK(ResourceForCargoLabel("OIL_") == Resource::Fuel);
+	CHECK(ResourceForCargoLabel("FUEL") == Resource::Fuel);
+	CHECK(ResourceForCargoLabel("PETR") == Resource::Fuel);
+	CHECK(ResourceForCargoLabel("STEL") == Resource::Steel);
+	CHECK(ResourceForCargoLabel("COAL") == Resource::Coal);
+	CHECK(ResourceForCargoLabel("BDMT") == Resource::ConstructionMaterials);
+	CHECK(ResourceForCargoLabel("GOOD") == Resource::IndustrialSupplies);
+	CHECK(ResourceForCargoLabel("ENSP") == Resource::IndustrialSupplies);
+	CHECK(ResourceForCargoLabel("MNSP") == Resource::IndustrialSupplies);
+	CHECK(ResourceForCargoLabel("EQPT") == Resource::Equipment);
+	CHECK_FALSE(ResourceForCargoLabel("PASS").has_value());
+	CHECK_FALSE(ResourceForCargoLabel("MAIL").has_value());
+	CHECK_FALSE(ResourceForCargoLabel("IORE").has_value());
+	CHECK_FALSE(ResourceForCargoLabel("coal").has_value());
+	CHECK_FALSE(ResourceForCargoLabel("COALX").has_value());
+	CHECK_FALSE(ResourceForCargoLabel("").has_value());
+}
+
+TEST_CASE("Frontline supply - accepted delivery credits and faction isolation")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto north = FactionID::NorthernFederation;
+	const auto south = FactionID::SouthernRepublic;
+	/* Model disjoint shares of a final delivery accepted by two industries and a town. */
+	CHECK(catalog.RecordDelivery(north, "COAL", 40) == 40);
+	CHECK(catalog.RecordDelivery(south, "COAL", 25) == 25);
+	CHECK(catalog.RecordDelivery(north, "COAL", 15) == 15);
+	CHECK(catalog.Find(north)->stockpile[static_cast<uint8_t>(Resource::Coal)] == 55);
+	CHECK(catalog.Find(south)->stockpile[static_cast<uint8_t>(Resource::Coal)] == 25);
+	CHECK(catalog.RecordDelivery(north, "COAL", 0) == 0);
+	CHECK(catalog.RecordDelivery(north, "PASS", 20) == 0);
+	CHECK(catalog.RecordDelivery(FactionID::Neutral, "COAL", 20) == 0);
+	CHECK(catalog.RecordDelivery(FactionID{64}, "COAL", 20) == 0);
+	CHECK(catalog.RecordDelivery(south, "STEL", 12) == 12);
+	CHECK(catalog.Find(south)->stockpile[static_cast<uint8_t>(Resource::Steel)] == 12);
+	CHECK(catalog.Find(north)->stockpile[static_cast<uint8_t>(Resource::Steel)] == 0);
+	CHECK(catalog.Find(north)->stockpile[static_cast<uint8_t>(Resource::Coal)] == 55);
+}
+
+TEST_CASE("Frontline supply - delivery saturation is independent of packet size")
+{
+	using namespace frontline;
+	Stockpile stock{};
+	REQUIRE(SetStockpile(stock, Resource::Coal, MAX_STOCKPILE - 5));
+	CHECK(CreditDelivery(stock, Resource::Coal, 20) == 5);
+	CHECK(CreditDelivery(stock, Resource::Coal, 100) == 0);
+	CHECK(stock[static_cast<uint8_t>(Resource::Coal)] == MAX_STOCKPILE);
+	CHECK(CreditDelivery(stock, Resource::End, 1) == 0);
+	CHECK(CreditDelivery(stock, Resource::Food, UINT32_MAX) == MAX_STOCKPILE);
+	CHECK(ValidStockpile(stock));
+	Stockpile split{};
+	REQUIRE(SetStockpile(split, Resource::Coal, MAX_STOCKPILE - 5));
+	CHECK(CreditDelivery(split, Resource::Coal, 2) == 2);
+	CHECK(CreditDelivery(split, Resource::Coal, 18) == 3);
+	CHECK(split[static_cast<uint8_t>(Resource::Coal)] == stock[static_cast<uint8_t>(Resource::Coal)]);
+}

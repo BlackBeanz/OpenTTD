@@ -3838,7 +3838,7 @@ STR_FRONTLINE_RESOURCE_INDUSTRIAL                               :Industrial supp
 STR_FRONTLINE_RESOURCE_EQUIPMENT                                :Equipment
 STR_FRONTLINE_RESOURCE_BALANCE                                  :{BLACK}{RAW_STRING}: {COMMA} units
 STR_FRONTLINE_RESOURCE_NONE                                     :Select a faction to view reserves
-STR_FRONTLINE_RESOURCE_TOOLTIP                                  :{BLACK}View faction resource reserves
+STR_FRONTLINE_RESOURCE_TOOLTIP                                  :{BLACK}View faction resource reserves, including final accepted cargo deliveries
 STR_FRONTLINE_RESOURCE_EDIT                                     :{BLACK}Set reserve
 STR_FRONTLINE_RESOURCE_EDIT_TOOLTIP                             :{BLACK}Set the selected resource's initial balance (0 to 1,000,000,000 units)
 STR_FRONTLINE_RESOURCE_ERROR                                    :Cannot set reserve; enter a whole number from 0 to 1,000,000,000

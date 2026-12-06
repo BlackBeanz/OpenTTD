@@ -169,6 +169,16 @@ public:
 		return it != this->records.end() && CreditStockpile(it->second.stockpile, resource, amount);
 	}
 
+	/** Record final accepted cargo only, with one abstract resource unit per cargo unit. */
+	uint32_t RecordDelivery(FactionID id, std::string_view label, uint32_t accepted)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || accepted == 0) return 0;
+		const auto resource = ResourceForCargoLabel(label);
+		if (!resource.has_value()) return 0;
+		return CreditDelivery(it->second.stockpile, *resource, accepted);
+	}
+
 	bool DebitResource(FactionID id, Resource resource, uint32_t amount)
 	{
 		auto it = this->records.find(id);

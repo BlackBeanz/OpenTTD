@@ -1003,6 +1003,19 @@ Money GetTransportedGoodsIncome(uint num_pieces, uint dist, uint16_t transit_per
 	}
 }
 
+/** Credit strategic reserves only for the quantity actually accepted by this recipient.
+ * The existing cargo settlement path is authoritative; transfers never reach this helper.
+ */
+static void RecordFrontlineDelivery(const Town *town, CargoType cargo, uint accepted)
+{
+	if (town == nullptr || accepted == 0 || town->political_faction == frontline::FactionID::Neutral) return;
+	const auto &label = CargoSpec::Get(cargo)->label;
+	const std::string_view cargo_label(reinterpret_cast<const char *>(label.data()), label.size());
+	if (frontline::_faction_catalog.RecordDelivery(town->political_faction, cargo_label, accepted) != 0) {
+		SetWindowDirty(WindowClass::TownDirectory, 0);
+	}
+}
+
 /** The industries we've currently brought cargo to. */
 static SmallIndustryList _cargo_delivery_destinations;
 
@@ -1052,6 +1065,9 @@ static uint DeliverGoodsToIndustry(const Station *st, CargoType cargo_type, uint
 		num_pieces -= amount;
 		accepted += amount;
 
+		/* Count each industry's accepted share, not the entire station delivery. */
+		RecordFrontlineDelivery(ind->town, cargo_type, amount);
+
 		/* Update the cargo monitor. */
 		AddCargoDelivery(cargo_type, company, amount, {source, SourceType::Industry}, st, ind->index);
 	}
@@ -1097,6 +1113,7 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 		if (accepted_total - accepted_ind > 0) {
 			/* Cargo not delivered to an industry must go to the town. */
 			st->town->GetOrCreateCargoAccepted(cargo_type).history[THIS_MONTH].accepted += accepted_total - accepted_ind;
+			RecordFrontlineDelivery(st->town, cargo_type, accepted_total - accepted_ind);
 		}
 	}
 
