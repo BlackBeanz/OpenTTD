@@ -8,9 +8,10 @@ class FrontlineRoadNetworkAI extends AIController {
 	anchors = null;
 	blocked = null;
 	service = null;
+	retained_services = null;
 
 	function Save() {
-		return { faction = this.faction, capital = this.capital, anchors = this.anchors == null ? {} : this.anchors, service = this.service };
+		return { faction = this.faction, capital = this.capital, anchors = this.anchors == null ? {} : this.anchors, service = this.service, retained_services = this.retained_services == null ? [] : this.retained_services };
 	}
 
 	function Load(version, data) {
@@ -21,6 +22,7 @@ class FrontlineRoadNetworkAI extends AIController {
 			this.anchors = data.anchors;
 		}
 		if ("service" in data && typeof data.service == "table") this.service = data.service;
+		if ("retained_services" in data && typeof data.retained_services == "array") this.retained_services = data.retained_services;
 	}
 
 	function Offset(tile, dx, dy) {
@@ -116,8 +118,14 @@ class FrontlineRoadNetworkAI extends AIController {
 		return null;
 	}
 
-	function BuildPath(path, banned) {
+	function LinkEligible(link) {
+		return this.CurrentIdentity() && AITown.IsValidTown(link.id) && AITown.IsValidTown(link.source) &&
+			AITown.GetFactionID(link.id) == this.faction && AITown.GetFactionID(link.source) == this.faction;
+	}
+
+	function BuildPath(path, banned, link) {
 		for (local i = 1; i < path.len(); i++) {
+			if (!this.LinkEligible(link)) return false;
 			local a = path[i - 1];
 			local b = path[i];
 			if (this.IsRoad(a) && this.IsRoad(b) && this.Connected(a, b)) continue;
@@ -162,6 +170,35 @@ class FrontlineRoadNetworkAI extends AIController {
 	function CurrentIdentity() {
 		return AICompany.GetFactionID(AICompany.COMPANY_SELF) == this.faction &&
 			AICompany.GetFactionCapital(AICompany.COMPANY_SELF) == this.capital;
+	}
+
+	/* Political eligibility is independent of cached road connectivity. */
+	function ServiceEligible(s) {
+		return s != null && this.CurrentIdentity() && s.faction == this.faction && s.capital == this.capital &&
+			AITown.IsValidTown(s.town) && AITown.GetFactionID(s.town) == this.faction;
+	}
+
+	function IsRetainedBus(vehicle) {
+		foreach (s in this.retained_services) if (s.bus == vehicle) return true;
+		return false;
+	}
+
+	function ReconcileService() {
+		if (this.service != null && !this.ServiceEligible(this.service)) {
+			this.retained_services.append(this.service);
+			this.service = null;
+			AILog.Info("Pilot bus: political assignment changed; existing assets retained.");
+		}
+		if (this.service != null) return;
+		/* Reuse an old record if its destination returns to the faction. */
+		for (local i = 0; i < this.retained_services.len(); i++) {
+			local s = this.retained_services[i];
+			if (!this.ServiceEligible(s) || !(s.town in this.anchors)) continue;
+			this.service = s;
+			this.retained_services.remove(i);
+			AILog.Info("Pilot bus: restored prior service record.");
+			break;
+		}
 	}
 
 	function FindBusEngine() {
@@ -220,12 +257,13 @@ class FrontlineRoadNetworkAI extends AIController {
 
 	function EnsureFacility(slot, anchor, centre, cargo, depot) {
 		local roads = this.RoadComponent(anchor, centre, 12, 512);
+		if (!this.ServiceEligible(this.service)) return false;
 		local tile = this.service[slot];
 		if (this.FacilityExists(tile, depot)) {
 			local front = this.FacilityFront(tile, depot);
 			if (!(front in roads)) return false;
 			if (this.Connected(front, tile)) return true;
-			if (!this.CurrentIdentity() || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000 ||
+			if (!this.ServiceEligible(this.service) || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000 ||
 					!AICompany.CanBuildFactionRoadAt(front) || !AICompany.CanBuildFactionRoadAt(tile)) return false;
 			AIRoad.BuildRoad(front, tile);
 			return this.Connected(front, tile);
@@ -251,7 +289,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		local tries = 0;
 		foreach (site in candidates) {
 			if (++tries > 24) break;
-			if (!this.CurrentIdentity() || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) return false;
+			if (!this.ServiceEligible(this.service) || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) return false;
 			if (!this.Candidate(site.tile) || this.IsRoad(site.tile) || !this.IsRoad(site.front) ||
 					!AICompany.CanBuildFactionRoadAt(site.front)) continue;
 			/* Save the intended tile before the yielding construction command. */
@@ -262,7 +300,7 @@ class FrontlineRoadNetworkAI extends AIController {
 				this.service[slot] = AIMap.TILE_INVALID;
 				continue;
 			}
-			if (!this.Connected(site.front, site.tile) && this.CurrentIdentity() &&
+			if (!this.Connected(site.front, site.tile) && this.ServiceEligible(this.service) &&
 					AICompany.GetBankBalance(AICompany.COMPANY_SELF) >= 20000 &&
 					AICompany.CanBuildFactionRoadAt(site.front) && AICompany.CanBuildFactionRoadAt(site.tile)) {
 				AIRoad.BuildRoad(site.front, site.tile);
@@ -287,6 +325,7 @@ class FrontlineRoadNetworkAI extends AIController {
 	}
 
 	function PilotService(root) {
+		this.ReconcileService();
 		if (this.service != null && this.service.complete) return;
 		if (this.service == null) {
 			local town = this.ChooseServiceTown(root);
@@ -298,8 +337,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		local s = this.service;
 		/* Do not acquire new assets for an old political assignment. Keep
 		 * existing vehicles and facilities intact for manual administration. */
-		if (s.faction != this.faction || s.capital != this.capital ||
-				!(s.town in this.anchors) || AITown.GetFactionID(s.town) != this.faction) return;
+		if (!this.ServiceEligible(s) || !(s.town in this.anchors)) return;
 		local engine = this.FindBusEngine();
 		if (engine == null) { AILog.Info("Pilot bus: no suitable passenger engine available."); return; }
 		local cargo = AIEngine.GetCargoType(engine);
@@ -322,12 +360,12 @@ class FrontlineRoadNetworkAI extends AIController {
 			AILog.Warning("Pilot bus: stops and depot are not connected.");
 			return;
 		}
-		if (!this.CurrentIdentity() || AITown.GetFactionID(s.town) != this.faction) return;
+		if (!this.ServiceEligible(s)) return;
 		if (!AIVehicle.IsValidVehicle(s.bus)) {
 			/* Recover a parked, unordered passenger bus if a save occurred
 			 * during the purchase command. The AI uses this dedicated depot. */
 			foreach (vehicle, unused in AIVehicleList()) {
-				if (!AIVehicle.IsValidVehicle(vehicle) || AIVehicle.GetVehicleType(vehicle) != AIVehicle.VT_ROAD ||
+				if (this.IsRetainedBus(vehicle) || !AIVehicle.IsValidVehicle(vehicle) || AIVehicle.GetVehicleType(vehicle) != AIVehicle.VT_ROAD ||
 						!AIVehicle.IsStoppedInDepot(vehicle) || AIVehicle.GetLocation(vehicle) != s.depot || AIOrder.GetOrderCount(vehicle) != 0) continue;
 				local existing_engine = AIVehicle.GetEngineType(vehicle);
 				if (AIEngine.IsValidEngine(existing_engine) && AICargo.IsValidCargo(AIEngine.GetCargoType(existing_engine)) &&
@@ -337,18 +375,20 @@ class FrontlineRoadNetworkAI extends AIController {
 				}
 			}
 			if (!AIVehicle.IsValidVehicle(s.bus)) {
-				if (AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
+				if (!this.ServiceEligible(s) || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
 				s.bus = AIVehicle.BuildVehicle(s.depot, engine);
 			}
 			if (!AIVehicle.IsValidVehicle(s.bus)) return;
 		}
+		if (!this.ServiceEligible(s)) return;
 		local count = AIOrder.GetOrderCount(s.bus);
 		if (count < 0 || count > 2) return;
 		if (count >= 1 && AIStation.GetStationID(AIOrder.GetOrderDestination(s.bus, 0)) != AIStation.GetStationID(s.capital_stop)) return;
 		if (count == 2 && AIStation.GetStationID(AIOrder.GetOrderDestination(s.bus, 1)) != AIStation.GetStationID(s.town_stop)) return;
 		if (count == 0 && !AIOrder.AppendOrder(s.bus, s.capital_stop, AIOrder.OF_NONE)) return;
+		if (!this.ServiceEligible(s)) return;
 		if (AIOrder.GetOrderCount(s.bus) == 1 && !AIOrder.AppendOrder(s.bus, s.town_stop, AIOrder.OF_NONE)) return;
-		if (AIOrder.GetOrderCount(s.bus) != 2) return;
+		if (!this.ServiceEligible(s) || AIOrder.GetOrderCount(s.bus) != 2) return;
 		if (AIVehicle.GetState(s.bus) == AIVehicle.VS_STOPPED || AIVehicle.GetState(s.bus) == AIVehicle.VS_IN_DEPOT) {
 			if (!AIVehicle.StartStopVehicle(s.bus)) return;
 		}
@@ -358,6 +398,7 @@ class FrontlineRoadNetworkAI extends AIController {
 
 	function Start() {
 		if (this.anchors == null) this.anchors = {};
+		if (this.retained_services == null) this.retained_services = [];
 		this.blocked = {};
 		while (true) {
 			local faction = AICompany.GetFactionID(AICompany.COMPANY_SELF);
@@ -409,14 +450,13 @@ class FrontlineRoadNetworkAI extends AIController {
 			local banned = {};
 			local success = false;
 			for (local attempt = 0; attempt < 3; attempt++) {
+				if (!this.LinkEligible(link)) break;
 				local path = this.FindPath(link.start, link.goal, banned);
 				if (path == null) break;
-				if (this.BuildPath(path, banned)) { success = true; break; }
+				if (this.BuildPath(path, banned, link)) { success = true; break; }
 				if (AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) break;
 			}
-			if (success && AITown.GetFactionID(link.id) == this.faction &&
-					AICompany.GetFactionID(AICompany.COMPANY_SELF) == this.faction &&
-					AICompany.GetFactionCapital(AICompany.COMPANY_SELF) == this.capital) {
+			if (success && this.LinkEligible(link)) {
 				this.anchors[link.id] <- link.goal;
 				this.blocked = {};
 				AILog.Info("Road network connected faction town " + link.id);
