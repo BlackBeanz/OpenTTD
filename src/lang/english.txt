@@ -3789,6 +3789,12 @@ STR_TOWN_POPULATION                                             :{BLACK}World po
 STR_TOWN_VIEW_TOWN_CAPTION                                      :{WHITE}{TOWN}
 STR_TOWN_VIEW_CITY_CAPTION                                      :{WHITE}{TOWN} (City)
 STR_TOWN_VIEW_POPULATION_HOUSES                                 :{BLACK}Population: {ORANGE}{COMMA}{BLACK}  Houses: {ORANGE}{COMMA}
+STR_FRONTLINE_TOWN_NEUTRAL                                      :{BLACK}Faction: {ORANGE}Neutral
+STR_FRONTLINE_TOWN_NORTHERN                                     :{BLACK}Faction: {ORANGE}Northern Federation
+STR_FRONTLINE_TOWN_SOUTHERN                                     :{BLACK}Faction: {ORANGE}Southern Republic
+STR_FRONTLINE_TOWN_FACTION_BUTTON                               :{BLACK}Faction
+STR_FRONTLINE_TOWN_FACTION_TOOLTIP                              :{BLACK}Cycle this town's political affiliation
+STR_FRONTLINE_TOWN_FACTION_ERROR                                :Cannot change town faction
 STR_TOWN_VIEW_CARGO_LAST_MONTH_MAX                              :{BLACK}{CARGO_LIST} last month: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_LAST_MINUTE_MAX                             :{BLACK}{CARGO_LIST} last minute: {ORANGE}{COMMA}{BLACK}  max: {ORANGE}{COMMA}
 STR_TOWN_VIEW_CARGO_FOR_TOWNGROWTH                              :{BLACK}Cargo needed for town growth:
