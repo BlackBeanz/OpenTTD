@@ -666,11 +666,11 @@ static uint32_t GetPoliticalPixels(TileIndex tile, uint step)
 	const uint y = TileY(tile);
 	if (x + step < Map::MaxX()) {
 		const auto other = TileXY(x + step, y);
-		if (IsPoliticalLand(other) && GetPoliticalFactionAt(other) != faction) return MKCOLOUR_XXXX(PC_BLACK);
+		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return MKCOLOUR_XXXX(PC_BLACK);
 	}
 	if (y + step < Map::MaxY()) {
 		const auto other = TileXY(x, y + step);
-		if (IsPoliticalLand(other) && GetPoliticalFactionAt(other) != faction) return MKCOLOUR_XXXX(PC_BLACK);
+		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return MKCOLOUR_XXXX(PC_BLACK);
 	}
 	return MKCOLOUR_XXXX(GetPoliticalColour(faction));
 }
@@ -1471,6 +1471,8 @@ protected:
 			case SmallMapType::Owners:
 				return GetSmallMapOwnerPixels(tile, et, IncludeHeightmap::IfEnabled);
 
+			case SmallMapType::Political: NOT_REACHED(); // Handled before tile-type scanning.
+
 			default: NOT_REACHED();
 		}
 	}
@@ -1597,7 +1599,7 @@ public:
 	{
 		switch (widget) {
 			case WID_SM_CAPTION:
-				return GetString(STR_SMALLMAP_CAPTION, STR_SMALLMAP_TYPE_CONTOURS + to_underlying(this->map_type));
+				return GetString(STR_SMALLMAP_CAPTION, this->map_type == SmallMapType::Political ? STR_SMALLMAP_TYPE_POLITICAL : STR_SMALLMAP_TYPE_CONTOURS + to_underlying(this->map_type));
 
 			default:
 				return this->Window::GetWidgetString(widget, stringid);
