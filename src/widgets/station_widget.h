@@ -31,6 +31,8 @@ enum StationViewWidgets : WidgetID {
 	WID_SV_PLANES,             ///< List of scheduled planes button.
 	WID_SV_CATCHMENT,          ///< Toggle catchment area highlight.
 	WID_SV_GRAPH,              ///< Button to open cargo history window.
+	WID_SV_WAREHOUSE,          ///< Select strategic warehouse faction.
+	WID_SV_WAREHOUSE_RESOURCE, ///< Select accepted strategic resources.
 };
 
 /** Widgets of the #CompanyStationsWindow class. */
