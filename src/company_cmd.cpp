@@ -616,6 +616,40 @@ void ResetCompanyLivery(Company *c)
 	}
 }
 
+/** Assign a new offline AI to an available faction with a valid capital.
+ * Actual construction is left to its AI controller.
+ */
+static void AssignStartingFaction(Company *company)
+{
+	if (!company->is_ai || _networking || _game_mode != GameMode::Normal) return;
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		if (record.capital == frontline::NO_CAPITAL) continue;
+		const Town *capital = Town::GetIfValid(TownID(record.capital));
+		if (capital == nullptr || capital->political_faction != id) continue;
+		bool occupied = false;
+		for (const Company *other : Company::Iterate()) {
+			if (other->political_faction == id) { occupied = true; break; }
+		}
+		if (occupied) continue;
+		company->political_faction = id;
+		return;
+	}
+}
+
+/** Offline scenario administration: explicitly assign or clear an existing company. */
+CommandCost CmdSetCompanyFaction(DoCommandFlags flags, CompanyID company, uint16_t faction_id)
+{
+	if (_networking || (_game_mode != GameMode::Normal && _game_mode != GameMode::Editor)) return CMD_ERROR;
+	Company *c = Company::GetIfValid(company);
+	const auto faction = static_cast<frontline::FactionID>(faction_id);
+	if (c == nullptr || !frontline::_faction_catalog.Contains(faction)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		c->political_faction = faction;
+		SetWindowDirty(WindowClass::Company, c->index);
+	}
+	return CommandCost();
+}
+
 /**
  * Create a new company and sets all company variables default values
  *
@@ -674,6 +708,7 @@ Company *DoStartupNewCompany(bool is_ai, CompanyID company = CompanyID::Invalid(
 	BuildOwnerLegend();
 	InvalidateWindowData(WindowClass::SmallMap, 0, 1);
 
+	AssignStartingFaction(c);
 	if (is_ai && (!_networking || _network_server)) AI::StartNew(c->index);
 
 	AI::BroadcastNewEvent(new ScriptEventCompanyNew(c->index), c->index);
