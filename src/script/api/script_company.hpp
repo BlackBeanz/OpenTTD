@@ -12,6 +12,7 @@
 
 #include "script_text.hpp"
 #include "../../economy_type.h"
+#include "../../cargo_type.h"
 #include "../../livery.h"
 #include "../../gfx_type.h"
 
@@ -389,6 +390,18 @@ public:
 	 * @return Political faction ID.
 	 */
 	static SQInteger GetFactionID(ScriptCompany::CompanyID company);
+
+	/**
+	 * Get the calling company's faction's one-month strategic resource shortfall
+	 * for a mapped cargo, using current reserves and the last completed monthly
+	 * economic demand. This is an estimate, not a delivery or purchase order.
+	 * @param cargo_type Cargo to evaluate, using native strategic mapping.
+	 * @return -1 for invalid/unmapped/passenger cargo or no valid faction,
+	 * 0 before the first completed economy month or when reserves cover demand,
+	 * otherwise the positive difference between monthly demand and current stock.
+	 * @game @pre ScriptCompanyMode::IsValid().
+	 */
+	static SQInteger GetFactionCargoShortfall(CargoType cargo_type);
 
 	/**
 	 * Check the current company's additional political construction permission.
