@@ -377,6 +377,13 @@ public:
 	static TileIndex GetCompanyHQ(ScriptCompany::CompanyID company);
 
 	/**
+	 * Return the capital tile of this company's political faction.
+	 * @param company The company to inspect.
+	 * @return Capital town centre, or ScriptMap::TILE_INVALID when unaffiliated or without capital.
+	 */
+	static TileIndex GetFactionCapital(ScriptCompany::CompanyID company);
+
+	/**
 	 * Set whether autorenew is enabled for your company.
 	 * @param autorenew The new autorenew status.
 	 * @game @pre ScriptCompanyMode::IsValid().

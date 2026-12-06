@@ -3815,8 +3815,8 @@ STR_FRONTLINE_FACTION_NEW_TOOLTIP                               :{BLACK}Create a
 STR_FRONTLINE_FACTION_RENAME                                    :{BLACK}Rename faction
 STR_FRONTLINE_FACTION_RENAME_TOOLTIP                            :{BLACK}Rename the selected faction
 STR_FRONTLINE_FACTION_DELETE                                    :{BLACK}Delete faction
-STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns, warehouses, active front or resource reserves
-STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; clear its front and reserves and reassign towns and warehouses first
+STR_FRONTLINE_FACTION_DELETE_TOOLTIP                            :{BLACK}Delete the selected faction if it has no towns, companies, warehouses, active front or resource reserves
+STR_FRONTLINE_FACTION_DELETE_ERROR                              :Cannot delete faction; clear its front and reserves and reassign towns, companies and warehouses first
 STR_FRONTLINE_FACTION_NAME_ERROR                                :Cannot create or rename faction; choose a unique valid name
 STR_FRONTLINE_TOWN_CAPITAL_FACTION                              :{BLACK}Capital of: {ORANGE}{RAW_STRING}
 STR_FRONTLINE_CAPITAL_BUTTON                                    :{BLACK}Capital
@@ -3854,6 +3854,12 @@ STR_FRONTLINE_FRONT_SCORE                                       :{COMMA}/{COMMA}
 STR_FRONTLINE_FRONT_STATUS                                      :{BLACK}Last front supply: {RAW_STRING}; other side: {RAW_STRING}
 STR_FRONTLINE_FRONT_STATUS_NONE                                 :{BLACK}No active front
 STR_FRONTLINE_FRONT_ERROR                                       :Cannot configure campaign front; remove existing pairings first
+STR_FRONTLINE_COMPANY_NEUTRAL                                   :Faction: Neutral
+STR_FRONTLINE_COMPANY_FACTION                                   :Faction: {RAW_STRING}
+STR_FRONTLINE_COMPANY_FACTION_TOOLTIP                            :{BLACK}Assign this company to a political faction in offline play
+STR_FRONTLINE_COMPANY_FACTION_ERROR                              :Cannot set company faction
+STR_FRONTLINE_COMPANY_CAPITAL_NONE                               :No faction capital
+STR_FRONTLINE_CONSTRUCTION_DENIED                               :Political construction permission denied near {TOWN}
 STR_FRONTLINE_WAREHOUSE_NONE                                    :No strategic warehouse
 STR_FRONTLINE_WAREHOUSE_FACTION                                 :Warehouse: {RAW_STRING}
 STR_FRONTLINE_WAREHOUSE_ALL                                     :All strategic resources

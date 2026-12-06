@@ -35,6 +35,8 @@
 #include "water.h"
 #include "station_func.h"
 #include "company_cmd.h"
+#include "town.h"
+#include "dropdown_func.h"
 #include "economy_cmd.h"
 #include "group_cmd.h"
 #include "group_gui.h"
@@ -1849,6 +1851,22 @@ static void ShowCompanyInfrastructure(CompanyID company)
 	AllocateWindowDescFront<CompanyInfrastructureWindow>(_company_infrastructure_desc, company);
 }
 
+static DropDownList GetCompanyFactionList()
+{
+	DropDownList list;
+	list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_COMPANY_NEUTRAL, 0));
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		list.push_back(MakeDropDownListStringItem(GetString(STR_FRONTLINE_COMPANY_FACTION, record.name), static_cast<int>(id)));
+	}
+	return list;
+}
+
+static const Town *GetCompanyFactionCapital(const Company *company)
+{
+	const auto *record = frontline::_faction_catalog.Find(company->political_faction);
+	return record == nullptr || record->capital == frontline::NO_CAPITAL ? nullptr : Town::GetIfValid(TownID(record->capital));
+}
+
 static constexpr std::initializer_list<NWidgetPart> _nested_company_widgets = {
 	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_CLOSEBOX, Colours::Grey),
@@ -1866,6 +1884,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_company_widgets = {
 				NWidget(NWID_HORIZONTAL), SetPIP(0, WidgetDimensions::unscaled.hsep_normal, 0),
 					NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_normal, 0),
 						NWidget(WWT_TEXT, Colours::Invalid, WID_C_DESC_INAUGURATION), SetFill(1, 0),
+						NWidget(WWT_DROPDOWN, Colours::Grey, WID_C_FACTION), SetFill(1, 0), SetToolTip(STR_FRONTLINE_COMPANY_FACTION_TOOLTIP),
+						NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_C_FACTION_CAPITAL), SetFill(1, 0), SetStringTip(STR_FRONTLINE_COMPANY_CAPITAL_NONE, STR_FRONTLINE_CAPITAL_GOTO_TOOLTIP),
 						NWidget(NWID_HORIZONTAL), SetPIP(0, WidgetDimensions::unscaled.hsep_normal, 0),
 							NWidget(WWT_LABEL, Colours::Invalid, WID_C_DESC_COLOUR_SCHEME), SetStringTip(STR_COMPANY_VIEW_COLOUR_SCHEME_TITLE),
 							NWidget(WWT_EMPTY, Colours::Invalid, WID_C_DESC_COLOUR_SCHEME_EXAMPLE), SetMinimalSize(30, 0), SetFill(1, 1),
@@ -1962,6 +1982,8 @@ struct CompanyWindow : Window
 	{
 		const Company *c = Company::Get(this->window_number);
 		bool local = this->window_number == _local_company;
+		this->SetWidgetDisabledState(WID_C_FACTION, _networking || (_game_mode != GameMode::Normal && _game_mode != GameMode::Editor));
+		this->SetWidgetDisabledState(WID_C_FACTION_CAPITAL, GetCompanyFactionCapital(c) == nullptr);
 
 		if (!this->IsShaded()) {
 			bool reinit = false;
@@ -2011,6 +2033,25 @@ struct CompanyWindow : Window
 				break;
 			}
 
+			case WID_C_FACTION: {
+				Dimension d = GetDropDownListDimension(GetCompanyFactionList());
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_C_FACTION_CAPITAL: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_COMPANY_CAPITAL_NONE);
+				for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+					if (record.capital == frontline::NO_CAPITAL) continue;
+					const Town *town = Town::GetIfValid(TownID(record.capital));
+					if (town != nullptr) d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_CAPITAL_NAME, town->index)));
+				}
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
 			case WID_C_DESC_COMPANY_VALUE:
 				/* INT64_MAX is arguably the maximum company value */
 				size.width = GetStringBoundingBox(GetString(STR_COMPANY_VIEW_COMPANY_VALUE, INT64_MAX)).width;
@@ -2146,6 +2187,14 @@ struct CompanyWindow : Window
 			case WID_C_CAPTION:
 				return GetString(STR_COMPANY_VIEW_CAPTION, this->window_number, this->window_number);
 
+			case WID_C_FACTION: {
+				const auto *record = frontline::_faction_catalog.Find(Company::Get(this->window_number)->political_faction);
+				return record == nullptr ? GetString(STR_FRONTLINE_COMPANY_NEUTRAL) : GetString(STR_FRONTLINE_COMPANY_FACTION, record->name);
+			}
+			case WID_C_FACTION_CAPITAL: {
+				const Town *capital = GetCompanyFactionCapital(Company::Get(this->window_number));
+				return capital == nullptr ? GetString(STR_FRONTLINE_COMPANY_CAPITAL_NONE) : GetString(STR_FRONTLINE_CAPITAL_NAME, capital->index);
+			}
 			case WID_C_DESC_INAUGURATION: {
 				const Company &c = *Company::Get(this->window_number);
 				if (TimerGameEconomy::UsingWallclockUnits()) {
@@ -2172,6 +2221,16 @@ struct CompanyWindow : Window
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		switch (widget) {
+			case WID_C_FACTION:
+				if (!_networking && (_game_mode == GameMode::Normal || _game_mode == GameMode::Editor)) {
+					ShowDropDownList(this, GetCompanyFactionList(), static_cast<int>(Company::Get(this->window_number)->political_faction), WID_C_FACTION);
+				}
+				break;
+			case WID_C_FACTION_CAPITAL: {
+				const Town *capital = GetCompanyFactionCapital(Company::Get(this->window_number));
+				if (capital != nullptr) ScrollMainWindowToTile(capital->xy);
+				break;
+			}
 			case WID_C_NEW_FACE: DoSelectCompanyManagerFace(this); break;
 
 			case WID_C_COLOUR_SCHEME:
@@ -2267,6 +2326,12 @@ struct CompanyWindow : Window
 	void OnPlaceObjectAbort() override
 	{
 		this->RaiseButtons();
+	}
+
+	void OnDropdownSelect(WidgetID widget, int index, int) override
+	{
+		if (widget != WID_C_FACTION || _networking || index < 0 || index > frontline::FactionCatalog::MAX_FACTIONS) return;
+		Command<Commands::SetCompanyFaction>::Post(STR_FRONTLINE_COMPANY_FACTION_ERROR, this->window_number, static_cast<uint16_t>(index));
 	}
 
 	void OnQueryTextFinished(std::optional<std::string> str) override

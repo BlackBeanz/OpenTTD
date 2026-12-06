@@ -602,6 +602,8 @@ static CommandCost CheckRoadSlope(Slope tileh, RoadBits *pieces, RoadBits existi
  */
 CommandCost CmdBuildRoad(DoCommandFlags flags, TileIndex tile, RoadBits pieces, RoadType rt, DisallowedRoadDirections toggle_drd, TownID town_id)
 {
+	CommandCost political = CheckPoliticalConstruction(tile);
+	if (political.Failed()) return political;
 	CompanyID company = _current_company;
 	CommandCost cost(ExpensesType::Construction);
 
@@ -1137,6 +1139,8 @@ std::tuple<CommandCost, Money> CmdRemoveLongRoad(DoCommandFlags flags, TileIndex
  */
 CommandCost CmdBuildRoadDepot(DoCommandFlags flags, TileIndex tile, RoadType rt, DiagDirection dir)
 {
+	CommandCost political = CheckPoliticalConstruction(tile);
+	if (political.Failed()) return political;
 	if (!ValParamRoadType(rt) || !IsValidDiagDirection(dir)) return CMD_ERROR;
 
 	CommandCost cost(ExpensesType::Construction);

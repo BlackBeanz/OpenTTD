@@ -17,6 +17,7 @@
 #include "timer/timer_game_economy.h"
 #include "settings_type.h"
 #include "group.h"
+#include "strategy/faction.h"
 
 static const Money COMPANY_MAX_LOAN_DEFAULT = INT64_MIN;
 
@@ -116,6 +117,7 @@ struct CompanyProperties {
 	 * @note It is possible that the user is also participating in such a company.
 	 */
 	bool is_ai = false;
+	frontline::FactionID political_faction = frontline::FactionID::Neutral; ///< Political affiliation, not infrastructure ownership.
 
 	std::array<Expenses, 3> yearly_expenses{}; ///< Expenses of the company for the last three years.
 	CompanyEconomyEntry cur_economy{}; ///< Economic data of the company of this quarter.

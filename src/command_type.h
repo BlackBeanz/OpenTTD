@@ -389,6 +389,7 @@ enum class Commands : uint8_t {
 	SetFactionStockpile, ///< Set an initial strategic resource balance in the editor.
 	SetStationWarehouse, ///< Designate a freight station as a faction warehouse.
 	SetFactionFront, ///< Configure a reciprocal abstract campaign front.
+	SetCompanyFaction, ///< Set company political affiliation in offline play.
 
 	End, ///< @important Must ALWAYS be on the end of this list!! (period)
 };

@@ -539,3 +539,22 @@ TEST_CASE("Frontline fronts - saved references and report validation")
 	REQUIRE(catalog.RestoreFront(b, FactionID{64}, 0));
 	CHECK_FALSE(catalog.ValidateFronts());
 }
+
+TEST_CASE("Frontline companies - political construction and local opinion")
+{
+	using namespace frontline;
+	const auto north = FactionID::NorthernFederation;
+	const auto south = FactionID::SouthernRepublic;
+	for (const auto policy : {ConstructionPolicy::Lenient, ConstructionPolicy::Tolerant, ConstructionPolicy::Hostile, ConstructionPolicy::Permissive}) {
+		CHECK(AllowsPoliticalConstruction(north, north, policy, -1000));
+		CHECK(AllowsPoliticalConstruction(north, FactionID::Neutral, policy, -1000));
+		CHECK(AllowsPoliticalConstruction(FactionID::Neutral, south, policy, -1000));
+	}
+	CHECK_FALSE(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Hostile, 1000));
+	CHECK(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Permissive, -1000));
+	CHECK_FALSE(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Lenient, 199));
+	CHECK(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Lenient, 200));
+	CHECK_FALSE(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Tolerant, 399));
+	CHECK(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Tolerant, 400));
+	CHECK_FALSE(AllowsPoliticalConstruction(north, south, static_cast<ConstructionPolicy>(255), 1000));
+}

@@ -18,6 +18,8 @@ enum CompanyWidgets : WidgetID {
 	WID_C_FACE_TITLE,                 ///< Title for the face.
 
 	WID_C_DESC_INAUGURATION,          ///< Inauguration.
+	WID_C_FACTION,                    ///< Political faction assignment.
+	WID_C_FACTION_CAPITAL,            ///< Locate affiliated faction capital.
 	WID_C_DESC_COLOUR_SCHEME,         ///< Colour scheme.
 	WID_C_DESC_COLOUR_SCHEME_EXAMPLE, ///< Colour scheme example.
 	WID_C_DESC_VEHICLE,               ///< Vehicles.

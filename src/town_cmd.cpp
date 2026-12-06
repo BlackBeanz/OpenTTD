@@ -3372,6 +3372,7 @@ CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const st
 	if (flags.Test(DoCommandFlag::Execute)) {
 		catalog.Rename(id, name);
 		InvalidateWindowClassesData(WindowClass::TownView);
+		SetWindowClassesDirty(WindowClass::Company);
 		SetWindowClassesDirty(WindowClass::StationView);
 		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
 	}
@@ -3386,6 +3387,9 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	auto id = static_cast<frontline::FactionID>(faction_id);
 	const auto *record = catalog.Find(id);
 	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile) || record->front_partner != frontline::FactionID::Neutral) return CMD_ERROR;
+	for (const Company *company : Company::Iterate()) {
+		if (company->political_faction == id) return CMD_ERROR;
+	}
 	for (const Station *station : Station::Iterate()) {
 		if (station->warehouse_faction == id) return CMD_ERROR;
 	}
@@ -4112,6 +4116,25 @@ static void UpdateTownGrowth(Town *t)
 	SetWindowDirty(WindowClass::TownView, t->index);
 }
 
+/** Apply the same bounded nearest-town political influence as the political map. */
+CommandCost CheckPoliticalConstruction(TileIndex tile)
+{
+	if (_game_mode != GameMode::Normal) return CommandCost();
+	const Company *company = Company::GetIfValid(_current_company);
+	if (company == nullptr || company->political_faction == frontline::FactionID::Neutral) return CommandCost();
+	const Town *town = CalcClosestTownFromTile(tile, frontline::TERRITORY_RADIUS + 1);
+	if (town == nullptr) return CommandCost();
+	frontline::ConstructionPolicy policy;
+	switch (_settings_game.difficulty.town_council_tolerance) {
+		case TOWN_COUNCIL_LENIENT: policy = frontline::ConstructionPolicy::Lenient; break;
+		case TOWN_COUNCIL_TOLERANT: policy = frontline::ConstructionPolicy::Tolerant; break;
+		case TOWN_COUNCIL_PERMISSIVE: policy = frontline::ConstructionPolicy::Permissive; break;
+		default: policy = frontline::ConstructionPolicy::Hostile; break;
+	}
+	if (frontline::AllowsPoliticalConstruction(company->political_faction, town->political_faction, policy, town->ratings[_current_company])) return CommandCost();
+	return CommandCostWithParam(STR_FRONTLINE_CONSTRUCTION_DENIED, town->index);
+}
+
 /**
  * Checks whether the local authority allows construction of a new station (rail, road, airport, dock) on the given tile
  * @param tile The tile where the station shall be constructed.
@@ -4120,6 +4143,8 @@ static void UpdateTownGrowth(Town *t)
  */
 CommandCost CheckIfAuthorityAllowsNewStation(TileIndex tile, DoCommandFlags flags)
 {
+	CommandCost political = CheckPoliticalConstruction(tile);
+	if (political.Failed()) return political;
 	/* The required rating is hardcoded to RATING_VERYPOOR (see below), not the authority attitude setting, so we can bail out like this. */
 	if (_settings_game.difficulty.town_council_tolerance == TOWN_COUNCIL_PERMISSIVE) return CommandCost();
 
