@@ -541,13 +541,13 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (this.freight == null) {
 			if (engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
 			this.freight = this.ChooseFreight(root, engine);
-			if (this.freight == null) return;
+			if (this.freight == null) { AILog.Info("Freight pilot: no suitable connected coal corridor or capital sites."); return; }
 			AILog.Info("Freight pilot: selected a coal source and capital warehouse site.");
 		}
 		local f = this.freight;
 		/* Retain existing assets if the company/capital changes or the source
 		 * disappears. Do not create another pilot or reassign its warehouse. */
-		if (!this.FreightEligible(f)) return;
+		if (!this.FreightEligible(f)) { AILog.Info("Freight pilot: source or faction identity changed; assets retained."); return; }
 		if (engine != null && AIEngine.GetCargoType(engine) != f.cargo) engine = null;
 		if (!AIVehicle.IsValidVehicle(f.vehicle) && !f.purchase_pending &&
 				(engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000)) return;
@@ -556,7 +556,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (AITile.GetCargoAcceptance(f.receiver.tile, f.cargo, 1, 1, radius) >= 8) return;
 		if (!this.EnsureFreightFacility(f, "source", false) ||
 				!this.EnsureFreightFacility(f, "receiver", false) ||
-				!this.EnsureFreightFacility(f, "depot", true)) return;
+				!this.EnsureFreightFacility(f, "depot", true)) { AILog.Info("Freight pilot: facilities blocked or deferred."); return; }
 		local source = AIStation.GetStationID(f.source.tile);
 		local receiver = AIStation.GetStationID(f.receiver.tile);
 		if (source == receiver || !AIStation.IsValidStation(source) || !AIStation.IsValidStation(receiver)) return;
@@ -572,7 +572,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (recipient != 0 && recipient != f.faction) return;
 		if (recipient == 0 && !AIStation.DesignateFactionWarehouse(receiver)) return;
 		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
-				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) return;
+				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) { AILog.Warning("Freight pilot: receiver does not accept strategic coal."); return; }
 		if (!AIVehicle.IsValidVehicle(f.vehicle)) {
 			if (f.vehicle != -1 && !f.purchase_pending) return;
 			if (f.purchase_pending) {
@@ -585,7 +585,7 @@ class FrontlineRoadNetworkAI extends AIController {
 					if (recovered != null) return;
 					recovered = vehicle;
 				}
-				if (recovered == null) return;
+				if (recovered == null) { AILog.Warning("Freight pilot: pending truck purchase could not be recovered."); return; }
 				f.vehicle = recovered;
 				f.purchase_pending = false;
 			} else {
