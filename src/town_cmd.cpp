@@ -3344,6 +3344,29 @@ CommandCost CmdExpandTown(DoCommandFlags flags, TownID town_id, uint32_t grow_am
 }
 
 /**
+ * Set a town's political affiliation in the offline scenario editor.
+ * @param flags Type of operation.
+ * @param town_id Town to assign.
+ * @param faction_id Fixed prototype faction identifier.
+ * @return Empty cost or an error.
+ */
+CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t faction_id)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	Town *t = Town::GetIfValid(town_id);
+	if (t == nullptr) return CMD_ERROR;
+
+	const auto faction = static_cast<frontline::FactionID>(faction_id);
+	if (!frontline::IsPrototypeFaction(faction)) return CMD_ERROR;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		t->political_faction = faction;
+		InvalidateWindowData(WindowClass::TownView, town_id);
+	}
+	return CommandCost();
+}
+
+/**
  * Delete a town (scenario editor or worldgen only).
  * @param flags Type of operation.
  * @param town_id Town ID to delete.
