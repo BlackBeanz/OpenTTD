@@ -326,6 +326,20 @@
 	return capital == nullptr || capital->political_faction != c->political_faction ? INVALID_TILE : capital->xy;
 }
 
+/* static */ SQInteger ScriptCompany::GetFactionID(ScriptCompany::CompanyID company)
+{
+	company = ResolveCompanyID(company);
+	if (company == ScriptCompany::COMPANY_INVALID) return -1;
+	return static_cast<SQInteger>(::Company::Get(ScriptCompany::FromScriptCompanyID(company))->political_faction);
+}
+
+/* static */ bool ScriptCompany::CanBuildFactionRoadAt(TileIndex tile)
+{
+	EnforceCompanyModeValid(false);
+	if (!::IsValidTile(tile)) return false;
+	return ::CheckPoliticalConstruction(tile).Succeeded();
+}
+
 /* static */ bool ScriptCompany::SetAutoRenewStatus(bool autorenew)
 {
 	EnforceCompanyModeValid(false);
