@@ -840,6 +840,10 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_RESOURCE), SetToolTip(STR_FRONTLINE_RESOURCE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 				NWidget(WWT_PUSHTXTBTN, Colours::Brown, WID_TD_RESOURCE_EDIT), SetStringTip(STR_FRONTLINE_RESOURCE_EDIT, STR_FRONTLINE_RESOURCE_EDIT_TOOLTIP), SetFill(0, 0),
 			EndContainer(),
+			NWidget(WWT_PANEL, Colours::Brown),
+				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_RESOURCE_MONTH), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_RESOURCE_OUTPUT), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
+			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown),
@@ -1006,6 +1010,18 @@ public:
 				return GetString(STR_FRONTLINE_LISTED_POPULATION, static_cast<uint64_t>(this->towns.size()), population);
 			}
 
+			case WID_TD_RESOURCE_MONTH:
+			case WID_TD_RESOURCE_OUTPUT: {
+				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+				if (record == nullptr || !record->last_month.completed) {
+					return GetString(widget == WID_TD_RESOURCE_MONTH ? STR_FRONTLINE_MONTH_NONE : STR_FRONTLINE_OUTPUT_NONE);
+				}
+				const auto &report = record->last_month;
+				if (widget == WID_TD_RESOURCE_OUTPUT) return GetString(STR_FRONTLINE_MONTH_OUTPUT, report.equipment_produced);
+				const auto i = this->resource_selected;
+				return GetString(STR_FRONTLINE_MONTH_USAGE, report.consumed[i], report.demand[i], report.demand[i] - report.consumed[i]);
+			}
+
 			case WID_TD_RESOURCE: {
 				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
 				return record == nullptr ? GetString(STR_FRONTLINE_RESOURCE_NONE) : GetFrontlineResourceBalance(this->resource_selected, record->stockpile[this->resource_selected]);
@@ -1127,6 +1143,19 @@ public:
 				d.height = std::max({d.height, icon_size.height, square_size.height});
 				fill.height = resize.height = d.height;
 				d.height *= 5;
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_TD_RESOURCE_MONTH:
+			case WID_TD_RESOURCE_OUTPUT: {
+				Dimension d = GetStringBoundingBox(widget == WID_TD_RESOURCE_MONTH ? STR_FRONTLINE_MONTH_NONE : STR_FRONTLINE_OUTPUT_NONE);
+				if (widget == WID_TD_RESOURCE_MONTH) {
+					d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_MONTH_USAGE, frontline::MAX_STOCKPILE, frontline::MAX_STOCKPILE, frontline::MAX_STOCKPILE)));
+				} else {
+					d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_MONTH_OUTPUT, frontline::MAX_STOCKPILE)));
+				}
 				d.width += padding.width;
 				d.height += padding.height;
 				size = maxdim(size, d);
