@@ -3,8 +3,8 @@ class FrontlineRoadNetworkInfo extends AIInfo {
 	function GetAuthor() { return "Frontline Logistics"; }
 	function GetName() { return "Frontline Road Network AI"; }
 	function GetShortName() { return "FLRN"; }
-	function GetDescription() { return "Capital-rooted road networks with politically adaptive passenger services and a pilot strategic coal route with industrial road spurs."; }
-	function GetVersion() { return 5; }
+	function GetDescription() { return "Capital-rooted road networks with politically adaptive passenger services and a resource-driven strategic freight pilot with industrial road spurs."; }
+	function GetVersion() { return 6; }
 	function GetDate() { return "2026-12-06"; }
 	function GetAPIVersion() { return "17"; }
 	function CreateInstance() { return "FrontlineRoadNetworkAI"; }
