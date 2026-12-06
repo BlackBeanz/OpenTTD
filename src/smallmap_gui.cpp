@@ -30,6 +30,7 @@
 #include "timer/timer.h"
 #include "timer/timer_window.h"
 #include "smallmap_gui.h"
+#include "palette_func.h"
 #include "core/enum_type.hpp"
 
 #include "widgets/smallmap_widget.h"
@@ -221,6 +222,15 @@ void BuildLinkStatsLegend()
 	_legend_linkstats[i].end = true;
 }
 
+/** Fixed political legend entries; dynamic faction names are rendered separately. */
+static const LegendAndColour _legend_political[] = {
+	{.legend = STR_FRONTLINE_MAP_WATER, .colour = PC_WATER},
+	{.legend = STR_FRONTLINE_MAP_NEUTRAL, .colour = PC_DARK_GREY},
+	{.legend = STR_FRONTLINE_MAP_BORDER, .colour = PC_BLACK},
+	{.legend = STR_FRONTLINE_MAP_CAPITAL, .colour = PC_WHITE},
+	{.end = true},
+};
+
 /** Types of legends in the #WID_SM_LEGEND widget. */
 enum class SmallMapType : uint8_t {
 	Contour, ///< Contour legend.
@@ -230,6 +240,7 @@ enum class SmallMapType : uint8_t {
 	Routes, ///< Routes legend.
 	Vegetation, ///< Vegetation legend.
 	Owners, ///< Owners legend.
+	Political, ///< Political territories legend.
 	End, ///< End marker.
 };
 
@@ -242,6 +253,7 @@ static const EnumIndexArray<std::span<const LegendAndColour>, SmallMapType, Smal
 	_legend_routes,
 	_legend_vegetation,
 	_legend_land_owners,
+	_legend_political,
 };
 
 #define MKCOLOUR(x)         TO_LE32(x)
@@ -624,6 +636,45 @@ uint32_t GetSmallMapOwnerPixels(TileIndex tile, TileType t, IncludeHeightmap inc
 	return MKCOLOUR_XXXX(_legend_land_owners[_company_to_list_pos[o]].colour);
 }
 
+/** Land is attributed by distance only, never by company or town infrastructure ownership. */
+static bool IsPoliticalLand(TileIndex tile)
+{
+	const auto type = GetTileType(tile);
+	return type != TileType::Void && (type != TileType::Water || IsDryCoast(tile));
+}
+
+static frontline::FactionID GetPoliticalFactionAt(TileIndex tile)
+{
+	const Town *nearest = CalcClosestTownFromTile(tile, frontline::TERRITORY_RADIUS + 1);
+	if (nearest == nullptr) return frontline::FactionID::Neutral;
+	return frontline::TerritoryFromNearest(nearest->political_faction, DistanceManhattan(tile, nearest->xy));
+}
+
+static PixelColour GetPoliticalColour(frontline::FactionID id)
+{
+	const auto *record = frontline::_faction_catalog.Find(id);
+	return record == nullptr ? PC_DARK_GREY : GetColourGradient(static_cast<Colours>(record->colour), Shade::Light);
+}
+
+/** Sample the centre tile of a minimap pixel group, with a one-sample border. */
+static uint32_t GetPoliticalPixels(TileIndex tile, uint step)
+{
+	if (GetTileType(tile) == TileType::Void) return MKCOLOUR_XXXX(PC_BLACK);
+	if (!IsPoliticalLand(tile)) return MKCOLOUR_XXXX(PC_WATER);
+	const auto faction = GetPoliticalFactionAt(tile);
+	const uint x = TileX(tile);
+	const uint y = TileY(tile);
+	if (x + step < Map::MaxX()) {
+		const auto other = TileXY(x + step, y);
+		if (IsPoliticalLand(other) && GetPoliticalFactionAt(other) != faction) return MKCOLOUR_XXXX(PC_BLACK);
+	}
+	if (y + step < Map::MaxY()) {
+		const auto other = TileXY(x, y + step);
+		if (IsPoliticalLand(other) && GetPoliticalFactionAt(other) != faction) return MKCOLOUR_XXXX(PC_BLACK);
+	}
+	return MKCOLOUR_XXXX(GetPoliticalColour(faction));
+}
+
 /** Vehicle colours in #SmallMapType::Vehicles mode. Indexed by #VehicleType. */
 static constexpr VehicleTypeIndexArray<PixelColour, VehicleType::End> _vehicle_type_colours = {
 	PC_RED, PC_YELLOW, PC_LIGHT_BLUE, PC_WHITE, PC_BLACK, PC_RED
@@ -650,6 +701,7 @@ protected:
 	uint min_number_of_fixed_rows = 0; ///< Minimal number of rows in the legends for the fixed layouts only (all except #SmallMapType::Industries).
 	uint column_width = 0; ///< Width of a column in the #WID_SM_LEGEND widget.
 	uint legend_width = 0; ///< Width of legend 'blob'.
+	std::vector<std::string> political_legend_names; ///< Snapshot for detecting roster/name layout changes.
 
 	int32_t scroll_x = 0; ///< Horizontal world coordinate of the base tile left of the top-left corner of the smallmap display.
 	int32_t scroll_y = 0; ///< Vertical world coordinate of the base tile left of the top-left corner of the smallmap display.
@@ -784,7 +836,9 @@ protected:
 		/* Reserve one column for link colours */
 		uint num_rows_linkstats = CeilDiv(_smallmap_cargo_count, columns - 1);
 		uint num_rows_others = CeilDiv(std::max(_smallmap_industry_count, _smallmap_company_count), columns);
-		return std::max({this->min_number_of_fixed_rows, num_rows_linkstats, num_rows_others});
+		const uint political_rows = this->map_type == SmallMapType::Political ?
+				CeilDiv(static_cast<uint>(frontline::_faction_catalog.Records().size()) + 4, columns) : 0;
+		return std::max({this->min_number_of_fixed_rows, num_rows_linkstats, num_rows_others, political_rows});
 	}
 
 	/**
@@ -988,6 +1042,21 @@ protected:
 		}
 	}
 
+	/** Draw capital markers even if town-name labels are hidden. */
+	void DrawPoliticalCapitals() const
+	{
+		for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+			if (record.capital == frontline::NO_CAPITAL) continue;
+			const Town *town = Town::GetIfValid(TownID(record.capital));
+			if (town == nullptr || town->political_faction != id) continue;
+			const Point pt = this->RemapTile(TileX(town->xy), TileY(town->xy));
+			const int x = pt.x - this->subscroll - 2;
+			const int y = pt.y;
+			GfxFillRect(x - 2, y - 2, x + 2, y + 2, PC_BLACK);
+			GfxFillRect(x - 1, y - 1, x + 1, y + 1, PC_WHITE);
+		}
+	}
+
 	/**
 	 * Adds town names to the smallmap.
 	 * @param dpi the part of the smallmap to be drawn into
@@ -1114,6 +1183,8 @@ protected:
 		if (this->map_type == SmallMapType::LinkStats) this->overlay->Draw(dpi);
 
 		const int map_labels_vertical_padding = ScaleGUITrad(2);
+
+		if (this->map_type == SmallMapType::Political) this->DrawPoliticalCapitals();
 
 		/* Draw town names */
 		if (this->show_towns) this->DrawTowns(dpi, map_labels_vertical_padding);
@@ -1329,6 +1400,7 @@ protected:
 	 */
 	uint32_t GetTileColours(const TileArea &ta) const
 	{
+		if (this->map_type == SmallMapType::Political) return GetPoliticalPixels(ta.GetCentreTile(), this->zoom);
 		int importance = 0;
 		TileIndex tile = INVALID_TILE; // Position of the most important tile.
 		TileType et = TileType::Void;         // Effective tile type at that position.
@@ -1532,9 +1604,22 @@ public:
 		}
 	}
 
+	std::vector<std::string> GetPoliticalLegendNames() const
+	{
+		std::vector<std::string> names;
+		for (const auto &[id, record] : frontline::_faction_catalog.Records()) names.push_back(record.name);
+		return names;
+	}
+
 	void OnInit() override
 	{
 		uint min_width = 0;
+		this->political_legend_names = this->GetPoliticalLegendNames();
+		if (this->map_type == SmallMapType::Political) {
+			for (const auto &name : this->political_legend_names) {
+				min_width = std::max(min_width, GetStringBoundingBox(GetString(STR_FRONTLINE_MAP_FACTION, name)).width);
+			}
+		}
 		this->min_number_of_columns = INDUSTRY_MIN_NUMBER_OF_COLUMNS;
 		this->min_number_of_fixed_rows = lengthof(_linkstat_colours_in_legenda);
 		for (SmallMapType i : EnumRange(SmallMapType::End)) {
@@ -1591,6 +1676,7 @@ public:
 
 	void OnPaint() override
 	{
+		if (this->map_type == SmallMapType::Political && this->political_legend_names != this->GetPoliticalLegendNames()) this->ReInit();
 		if (this->map_type == SmallMapType::Owners) {
 			for (const LegendAndColour &tbl : _legend_table[this->map_type]) {
 				if (tbl.end) break;
@@ -1647,6 +1733,30 @@ public:
 				Rect origin = r.WithWidth(this->column_width, rtl).Shrink(WidgetDimensions::scaled.framerect).WithHeight(row_height);
 				Rect text = origin.Indent(this->legend_width + WidgetDimensions::scaled.hsep_normal, rtl);
 				Rect icon = origin.WithWidth(this->legend_width, rtl).Shrink(0, padding, 0, 0);
+
+				if (this->map_type == SmallMapType::Political) {
+					auto draw_entry = [&](std::string label, PixelColour colour) {
+						if (i++ >= number_of_rows) {
+							const int x = rtl ? -(int)this->column_width : this->column_width;
+							const int y = origin.top - text.top;
+							text = text.Translate(x, y);
+							icon = icon.Translate(x, y);
+							i = 1;
+						}
+						this->DrawLegend(text, icon, true, label);
+						GfxFillRect(icon.Shrink(WidgetDimensions::scaled.bevel), colour);
+						text = text.Translate(0, row_height);
+						icon = icon.Translate(0, row_height);
+					};
+					for (const auto &entry : _legend_political) {
+						if (entry.end) break;
+						draw_entry(GetString(entry.legend), entry.colour);
+					}
+					for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+						draw_entry(GetString(STR_FRONTLINE_MAP_FACTION, record.name), GetPoliticalColour(id));
+					}
+					break;
+				}
 
 				for (const LegendAndColour &tbl : _legend_table[this->map_type]) {
 					if (tbl.end) break;
@@ -1734,6 +1844,7 @@ public:
 			case WID_SM_ROUTES:     // Show transport routes
 			case WID_SM_VEGETATION: // Show vegetation
 			case WID_SM_OWNERS:     // Show land owners
+			case WID_SM_POLITICAL:  // Show faction territories
 				this->SwitchMapType(static_cast<SmallMapType>(widget - WID_SM_CONTOUR));
 				SndClickBeep();
 				break;
@@ -1921,11 +2032,11 @@ class NWidgetSmallmapButtons : public NWidgetContainer {
 		{WID_SM_CENTERMAP, WWT_PUSHIMGBTN, SPR_IMG_SMALLMAP, STR_SMALLMAP_CENTER_TOOLTIP},
 		{WID_SM_TOGGLETOWNNAME, WWT_IMGBTN, SPR_IMG_TOWN, STR_SMALLMAP_TOOLTIP_TOGGLE_TOWN_NAMES_ON_OFF},
 		{INVALID_WIDGET, WWT_PANEL, SPR_EMPTY, STR_NULL}, // Resizable spacer between top and bottom halves.
-		{WID_SM_BLANK, WWT_IMGBTN, SPR_EMPTY, STR_NULL}, // Optional spacer in 2-column layout only.
 		{WID_SM_LINKSTATS, WWT_IMGBTN, SPR_IMG_CARGOFLOW, STR_SMALLMAP_TOOLTIP_SHOW_LINK_STATS_ON_MAP},
 		{WID_SM_ROUTES, WWT_IMGBTN, SPR_IMG_SHOW_ROUTES, STR_SMALLMAP_TOOLTIP_SHOW_TRANSPORT_ROUTES_ON},
 		{WID_SM_VEGETATION, WWT_IMGBTN, SPR_IMG_PLANTTREES, STR_SMALLMAP_TOOLTIP_SHOW_VEGETATION_ON_MAP},
 		{WID_SM_OWNERS, WWT_IMGBTN, SPR_IMG_COMPANY_GENERAL, STR_SMALLMAP_TOOLTIP_SHOW_LAND_OWNERS_ON_MAP},
+		{WID_SM_POLITICAL, WWT_IMGBTN, SPR_IMG_GOAL, STR_FRONTLINE_MAP_TOOLTIP},
 		{WID_SM_CONTOUR, WWT_IMGBTN, SPR_IMG_SHOW_COUNTOURS, STR_SMALLMAP_TOOLTIP_SHOW_LAND_CONTOURS_ON_MAP},
 		{WID_SM_VEHICLES, WWT_IMGBTN, SPR_IMG_SHOW_VEHICLES, STR_SMALLMAP_TOOLTIP_SHOW_VEHICLES_ON_MAP},
 		{WID_SM_INDUSTRIES, WWT_IMGBTN, SPR_IMG_INDUSTRY, STR_SMALLMAP_TOOLTIP_SHOW_INDUSTRIES_ON_MAP},
