@@ -74,6 +74,21 @@ constexpr bool WarehouseAcceptsLabel(uint8_t selection, std::string_view label)
 	return resource.has_value() && (selection == RESOURCE_COUNT || selection == static_cast<uint8_t>(*resource));
 }
 
+/** Split final cargo exactly once. The engine supplies the quantity already accepted by industry. */
+struct DeliveryAllocation {
+	uint32_t industry;
+	uint32_t warehouse;
+	uint32_t town;
+	constexpr uint32_t Total() const { return industry + warehouse + town; }
+};
+
+constexpr DeliveryAllocation AllocateFinalDelivery(uint32_t delivered, uint32_t accepted_industry, bool warehouse_accepts, bool town_accepts)
+{
+	const uint32_t industry = accepted_industry < delivered ? accepted_industry : delivered;
+	const uint32_t remaining = delivered - industry;
+	return {industry, warehouse_accepts ? remaining : 0, !warehouse_accepts && town_accepts ? remaining : 0};
+}
+
 /** Delivery credits saturate at capacity; return the quantity actually credited. */
 constexpr uint32_t CreditDelivery(Stockpile &stock, Resource resource, uint32_t accepted)
 {
