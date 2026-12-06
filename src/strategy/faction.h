@@ -183,7 +183,13 @@ public:
 		return true;
 	}
 
-	bool Remove(FactionID id) { return this->records.erase(id) != 0; }
+	bool Remove(FactionID id)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || !EmptyStockpile(it->second.stockpile)) return false;
+		this->records.erase(it);
+		return true;
+	}
 	const auto &Records() const { return this->records; }
 
 	void Clear()
