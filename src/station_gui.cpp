@@ -1483,19 +1483,21 @@ struct StationViewWindow : public Window {
 				size.height = 4 * resize.height + padding.height;
 				break;
 
-			case WID_SV_WAREHOUSE:
-			size = maxdim(size, GetStringBoundingBox(STR_FRONTLINE_WAREHOUSE_NONE));
-			size.width += padding.width;
-			size.height += padding.height;
-			break;
+			case WID_SV_WAREHOUSE: {
+				Dimension d = GetDropDownListDimension(GetWarehouseFactionList());
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
 
-		case WID_SV_WAREHOUSE_RESOURCE: {
-			Dimension d = GetDropDownListDimension(GetWarehouseResourceList());
-			d.width += padding.width;
-			d.height += padding.height;
-			size = maxdim(size, d);
-			break;
-		}
+			case WID_SV_WAREHOUSE_RESOURCE: {
+				Dimension d = GetDropDownListDimension(GetWarehouseResourceList());
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
 
 			case WID_SV_ACCEPT_RATING_LIST:
 				size.height = ((this->GetWidget<NWidgetCore>(WID_SV_ACCEPTS_RATINGS)->GetString() == STR_STATION_VIEW_RATINGS_BUTTON) ? this->accepts_lines : this->rating_lines) * GetCharacterHeight(FontSize::Normal) + padding.height;
