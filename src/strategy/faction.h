@@ -69,6 +69,7 @@ struct FactionRecord {
 	uint8_t colour = 14;
 	uint16_t capital = NO_CAPITAL;
 	Stockpile stockpile{}; ///< Scenario-owned strategic resource balances.
+	MonthlyResourceReport last_month{}; ///< Most recently completed economic cycle.
 };
 
 /** Ordered persistent catalog; town objects remain the affiliation authority. */
@@ -183,6 +184,22 @@ public:
 	{
 		auto it = this->records.find(id);
 		return it != this->records.end() && DebitStockpile(it->second.stockpile, resource, amount);
+	}
+
+	bool AdvanceResourceMonth(FactionID id, uint64_t population, const std::array<bool, RESOURCE_COUNT> &available)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end()) return false;
+		it->second.last_month = RunResourceMonth(it->second.stockpile, population, available);
+		return true;
+	}
+
+	bool RestoreMonthlyReport(FactionID id, const MonthlyResourceReport &report)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || !ValidMonthlyReport(report)) return false;
+		it->second.last_month = report;
+		return true;
 	}
 
 	bool RestoreStockpile(FactionID id, const Stockpile &stock)
