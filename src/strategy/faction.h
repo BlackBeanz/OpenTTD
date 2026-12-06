@@ -8,6 +8,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include "resource.h"
 
 namespace frontline {
 
@@ -67,6 +68,7 @@ struct FactionRecord {
 	std::string name;
 	uint8_t colour = 14;
 	uint16_t capital = NO_CAPITAL;
+	Stockpile stockpile{}; ///< Scenario-owned strategic resource balances.
 };
 
 /** Ordered persistent catalog; town objects remain the affiliation authority. */
@@ -153,6 +155,32 @@ public:
 			}
 		}
 		return changed;
+	}
+
+	bool SetResource(FactionID id, Resource resource, uint32_t amount)
+	{
+		auto it = this->records.find(id);
+		return it != this->records.end() && SetStockpile(it->second.stockpile, resource, amount);
+	}
+
+	bool CreditResource(FactionID id, Resource resource, uint32_t amount)
+	{
+		auto it = this->records.find(id);
+		return it != this->records.end() && CreditStockpile(it->second.stockpile, resource, amount);
+	}
+
+	bool DebitResource(FactionID id, Resource resource, uint32_t amount)
+	{
+		auto it = this->records.find(id);
+		return it != this->records.end() && DebitStockpile(it->second.stockpile, resource, amount);
+	}
+
+	bool RestoreStockpile(FactionID id, const Stockpile &stock)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || !ValidStockpile(stock)) return false;
+		it->second.stockpile = stock;
+		return true;
 	}
 
 	bool Remove(FactionID id) { return this->records.erase(id) != 0; }
