@@ -5,9 +5,10 @@ class FrontlineCapitalAI extends AIController {
 	stage = 0;
 	spur = -1;
 	outer = -1;
+	facility = -1;
 
 	function Save() {
-		return { stage = this.stage, spur = this.spur, outer = this.outer };
+		return { stage = this.stage, spur = this.spur, outer = this.outer, facility = this.facility };
 	}
 
 	function Load(version, data) {
@@ -17,6 +18,7 @@ class FrontlineCapitalAI extends AIController {
 			this.stage = data.stage;
 			this.spur = data.spur;
 			this.outer = data.outer;
+			if ("facility" in data && typeof data.facility == "integer") this.facility = data.facility;
 		}
 	}
 
@@ -77,16 +79,26 @@ class FrontlineCapitalAI extends AIController {
 
 	function BuildFacility(front, depot) {
 		if (!AIMap.IsValidTile(front) || !AIRoad.IsRoadTile(front)) return false;
+		if (AIMap.IsValidTile(this.facility)) {
+			local existing = depot ? AIRoad.IsRoadDepotTile(this.facility) : AIRoad.IsRoadStationTile(this.facility);
+			if (existing && AITile.GetOwner(this.facility) == AICompany.ResolveCompanyID(AICompany.COMPANY_SELF)) {
+				if (!AIRoad.AreRoadTilesConnected(front, this.facility)) AIRoad.BuildRoad(front, this.facility);
+				return AIRoad.AreRoadTilesConnected(front, this.facility) && AIRoad.AreRoadTilesConnected(this.facility, front);
+			}
+			this.facility = AIMap.TILE_INVALID;
+		}
 		foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
 			local tile = this.Offset(front, d[0], d[1]);
 			if (!this.ClearSite(tile)) continue;
+			this.facility = tile;
 			local built = depot ? AIRoad.BuildRoadDepot(tile, front) :
 				AIRoad.BuildRoadStation(tile, front, AIRoad.ROADVEHTYPE_BUS, AIStation.STATION_NEW);
 			if (built) {
 				/* A depot/station needs a road connection from its entrance. */
-				AIRoad.BuildRoad(front, tile);
-				return true;
+				if (!AIRoad.AreRoadTilesConnected(front, tile)) AIRoad.BuildRoad(front, tile);
+				return AIRoad.AreRoadTilesConnected(front, tile) && AIRoad.AreRoadTilesConnected(tile, front);
 			}
+			this.facility = AIMap.TILE_INVALID;
 		}
 		return false;
 	}
@@ -114,6 +126,7 @@ class FrontlineCapitalAI extends AIController {
 			}
 			if (success) {
 				this.stage++;
+				this.facility = AIMap.TILE_INVALID;
 				AILog.Info("Capital infrastructure stage completed: " + this.stage);
 			} else {
 				AILog.Warning("Capital infrastructure stage blocked: " + this.stage);
