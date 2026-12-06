@@ -9,6 +9,7 @@
 
 #include "../../stdafx.h"
 #include "script_company.hpp"
+#include "script_cargo.hpp"
 #include "script_error.hpp"
 #include "script_companymode.hpp"
 #include "../../company_func.h"
@@ -331,6 +332,27 @@
 	company = ResolveCompanyID(company);
 	if (company == ScriptCompany::COMPANY_INVALID) return -1;
 	return static_cast<SQInteger>(::Company::Get(ScriptCompany::FromScriptCompanyID(company))->political_faction);
+}
+
+/* static */ SQInteger ScriptCompany::GetFactionCargoShortfall(CargoType cargo_type)
+{
+	EnforceCompanyModeValid(-1);
+	if (!ScriptCargo::IsValidCargo(cargo_type) || ScriptCargo::HasCargoClass(cargo_type, ScriptCargo::CC_PASSENGERS)) return -1;
+	const auto company = ResolveCompanyID(COMPANY_SELF);
+	if (company == COMPANY_INVALID) return -1;
+	const auto *c = ::Company::Get(FromScriptCompanyID(company));
+	if (c->political_faction == frontline::FactionID::Neutral) return -1;
+	const auto *record = frontline::_faction_catalog.Find(c->political_faction);
+	if (record == nullptr) return -1;
+	const auto label = ScriptCargo::GetCargoLabel(cargo_type);
+	if (!label.has_value()) return -1;
+	const auto resource = frontline::ResourceForCargoLabel(*label);
+	if (!resource.has_value()) return -1;
+	const auto slot = static_cast<uint8_t>(*resource);
+	if (!record->last_month.completed) return 0;
+	const auto demand = record->last_month.demand[slot];
+	const auto stock = record->stockpile[slot];
+	return demand > stock ? static_cast<SQInteger>(demand - stock) : 0;
 }
 
 /* static */ bool ScriptCompany::CanBuildFactionRoadAt(TileIndex tile)
