@@ -431,12 +431,13 @@ class FrontlineRoadNetworkAI extends AIController {
 	/* Choose a clear bay or depot next to the already connected road set.
 	 * kind 0 = productive source, 1 = receiver without ordinary acceptance,
 	 * 2 = depot. Select stable nearest-site/front tie breaks. */
-	function FreightSite(centre, roads, cargo, kind, excluded) {
+	function FreightSite(centre, roads, cargo, kind, excluded, spur_start = null) {
 		local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRUCK_STOP);
 		local best = null;
-		for (local dx = -8; dx <= 8; dx++) {
-			for (local dy = -8; dy <= 8; dy++) {
-				if (abs(dx) + abs(dy) > 8) continue;
+		local range = kind == 0 ? 12 : 16;
+		for (local dx = -range; dx <= range; dx++) {
+			for (local dy = -range; dy <= range; dy++) {
+				if (abs(dx) + abs(dy) > range) continue;
 				local site = this.Offset(centre, dx, dy);
 				if (!AIMap.IsValidTile(site) || this.IsRoad(site) || !this.Candidate(site)) continue;
 				local reserved = false;
@@ -446,8 +447,17 @@ class FrontlineRoadNetworkAI extends AIController {
 				if (kind == 1 && AITile.GetCargoAcceptance(site, cargo, 1, 1, radius) >= 8) continue;
 				foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
 					local front = this.Offset(site, d[0], d[1]);
-					if (!(front in roads) || !this.IsRoad(front) || !AICompany.CanBuildFactionRoadAt(front)) continue;
-					local distance = AIMap.DistanceManhattan(centre, site);
+					if (!AIMap.IsValidTile(front) || !AICompany.CanBuildFactionRoadAt(front)) continue;
+					local front_reserved = false;
+					foreach (tile in excluded) if (tile == front) { front_reserved = true; break; }
+					if (front_reserved) continue;
+					if (spur_start == null) {
+						if (!(front in roads) || !this.IsRoad(front)) continue;
+					} else {
+						if (!this.Candidate(front) || AIMap.DistanceManhattan(spur_start, front) > 32) continue;
+					}
+					local distance = spur_start == null ? AIMap.DistanceManhattan(centre, site) :
+						AIMap.DistanceManhattan(spur_start, front);
 					if (best == null || distance < best.distance ||
 							(distance == best.distance && (site < best.tile || (site == best.tile && front < best.front)))) {
 						best = { tile = site, front = front, distance = distance };
@@ -463,26 +473,40 @@ class FrontlineRoadNetworkAI extends AIController {
 		local roads = this.RoadComponent(this.anchors[root], null, 0, 8000);
 		if (!this.CurrentIdentity()) return null;
 		local dest = this.FreightSite(this.capital, roads, cargo, 1, []);
-		if (dest == null) return null;
+		if (dest == null) { AILog.Info("Freight pilot: no clear capital-area warehouse site within 16 tiles."); return null; }
 		local depot = this.FreightSite(this.capital, roads, cargo, 2, [dest.tile]);
-		if (depot == null) return null;
+		if (depot == null) { AILog.Info("Freight pilot: no clear capital-area depot site."); return null; }
 		local industries = [];
 		foreach (industry, unused in AIIndustryList_CargoProducing(cargo)) {
 			local centre = AIIndustry.GetLocation(industry);
 			if (!AIMap.IsValidTile(centre)) continue;
 			local distance = AIMap.DistanceManhattan(centre, this.capital);
-			if (distance < 12 || distance > 96 || AIIndustry.GetLastMonthProduction(industry, cargo) <= 0) continue;
+			if (distance > 96 || AIIndustry.GetLastMonthProduction(industry, cargo) <= 0) continue;
 			industries.append({id = industry, centre = centre, distance = distance});
 		}
 		industries.sort(function(a,b) {
 			if (a.distance != b.distance) return a.distance - b.distance;
 			return a.id == b.id ? 0 : (a.id < b.id ? -1 : 1);
 		});
+		if (industries.len() == 0) { AILog.Info("Freight pilot: no producing coal industry within 96 tiles; wait for production or check map."); return null; }
 		local attempts = 0;
+		local spur_attempts = 0;
 		foreach (candidate in industries) {
 			if (++attempts > 24 || !this.CurrentIdentity()) break;
 			if (!AIIndustry.IsValidIndustry(candidate.id) || AIIndustry.GetLocation(candidate.id) != candidate.centre) continue;
 			local source = this.FreightSite(candidate.centre, roads, cargo, 0, [dest.tile, depot.tile]);
+			if (source == null && spur_attempts < 4) {
+				local nearest = this.NearestFreightRoad(candidate.centre, roads, 44);
+				if (nearest != null) {
+					spur_attempts++;
+					source = this.FreightSite(candidate.centre, roads, cargo, 0, [dest.tile, depot.tile], nearest);
+					if (source != null) {
+						local banned = this.FreightReservedEdges([source.tile, dest.tile, depot.tile]);
+						local path = this.FindPath(nearest, source.front, banned);
+						if (path == null || path.len() < 2 || path.len() > 49) source = null;
+					}
+				}
+			}
 			if (source == null || AIMap.DistanceManhattan(source.tile, dest.tile) < 8) continue;
 			return { faction = this.faction, capital = this.capital, industry = candidate.id,
 				industry_tile = candidate.centre, cargo = cargo,
@@ -491,6 +515,71 @@ class FrontlineRoadNetworkAI extends AIController {
 				vehicle = -1, purchase_pending = false, complete = false };
 		}
 		return null;
+	}
+
+	/* Restrict new industrial road spurs to a nearby existing component. */
+	function NearestFreightRoad(target, roads, limit) {
+		local best = null;
+		local distance = limit + 1;
+		foreach (tile, unused in roads) {
+			local d = AIMap.DistanceManhattan(tile, target);
+			if (d > limit || !AICompany.CanBuildFactionRoadAt(tile)) continue;
+			if (d < distance || (d == distance && (best == null || tile < best))) {
+				best = tile;
+				distance = d;
+			}
+		}
+		return best;
+	}
+
+	function FreightReservedEdges(tiles) {
+		local banned = {};
+		foreach (tile in tiles) {
+			foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
+				local next = this.Offset(tile, d[0], d[1]);
+				if (AIMap.IsValidTile(next)) banned[this.EdgeKey(tile, next)] <- true;
+			}
+		}
+		return banned;
+	}
+
+	function EnsureFreightRoad(f, root) {
+		local roads = this.RoadComponent(this.anchors[root], null, 0, 8000);
+		if (!this.FreightEligible(f)) return false;
+		if (f.source.front in roads) return true;
+		local start = this.NearestFreightRoad(f.source.front, roads, 32);
+		if (start == null) { AILog.Info("Freight pilot: mine road spur exceeds 32 tiles."); return false; }
+		local banned = this.FreightReservedEdges([f.source.tile, f.receiver.tile, f.depot.tile]);
+		for (local attempt = 0; attempt < 2; attempt++) {
+			if (!this.FreightEligible(f)) return false;
+			local path = this.FindPath(start, f.source.front, banned);
+			if (path == null || path.len() > 49) { AILog.Info("Freight pilot: no feasible short mine road spur."); return false; }
+			local success = true;
+			for (local i = 1; i < path.len(); i++) {
+				if (!this.FreightEligible(f) || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) return false;
+				local a = path[i - 1];
+				local b = path[i];
+				if (this.IsRoad(a) && this.IsRoad(b) && this.Connected(a, b)) continue;
+				if (!this.Candidate(a) || !this.Candidate(b) || !AICompany.CanBuildFactionRoadAt(a) ||
+						!AICompany.CanBuildFactionRoadAt(b)) {
+					banned[this.EdgeKey(a,b)] <- true;
+					success = false;
+					break;
+				}
+				AIRoad.BuildRoad(a, b);
+				if (!this.IsRoad(a) || !this.IsRoad(b) || !this.Connected(a,b)) {
+					banned[this.EdgeKey(a,b)] <- true;
+					success = false;
+					break;
+				}
+			}
+			if (success && this.FreightEligible(f)) {
+				AILog.Info("Freight pilot: industrial road spur connected.");
+				return true;
+			}
+		}
+		AILog.Info("Freight pilot: industrial road construction blocked or deferred.");
+		return false;
 	}
 
 	function FreightFacilityValid(site, depot) {
@@ -517,7 +606,8 @@ class FrontlineRoadNetworkAI extends AIController {
 			if (f[built_key] || !this.FreightCanBuild(f, site) || !this.Candidate(site.tile) || this.IsRoad(site.tile)) return false;
 			local built = depot ? AIRoad.BuildRoadDepot(site.tile, site.front) :
 				AIRoad.BuildRoadStation(site.tile, site.front, AIRoad.ROADVEHTYPE_TRUCK, AIStation.STATION_NEW);
-			if (!built || !this.FreightFacilityValid(site, depot)) return false;
+			if (!built) { AILog.Info("Freight pilot: " + slot + " build failed: " + AIError.GetLastErrorString()); return false; }
+			if (!this.FreightFacilityValid(site, depot)) { AILog.Warning("Freight pilot: " + slot + " built but ownership or orientation check failed."); return false; }
 		}
 		f[built_key] = true;
 		if (!this.Connected(site.front, site.tile)) {
@@ -539,7 +629,10 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (!this.CurrentIdentity()) return;
 		local engine = this.FindCoalEngine();
 		if (this.freight == null) {
-			if (engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
+			if (engine == null) { AILog.Info("Freight pilot: no buildable default-coal road truck in this year or vehicle set."); return; }
+			if (AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) {
+				AILog.Info("Freight pilot: cash below truck price plus 20000 reserve."); return;
+			}
 			this.freight = this.ChooseFreight(root, engine);
 			if (this.freight == null) { AILog.Info("Freight pilot: no suitable connected coal corridor or capital sites."); return; }
 			AILog.Info("Freight pilot: selected a coal source and capital warehouse site.");
@@ -552,8 +645,9 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (!AIVehicle.IsValidVehicle(f.vehicle) && !f.purchase_pending &&
 				(engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000)) return;
 		local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRUCK_STOP);
-		if (AITile.GetCargoProduction(f.source.tile, f.cargo, 1, 1, radius) <= 0) return;
-		if (AITile.GetCargoAcceptance(f.receiver.tile, f.cargo, 1, 1, radius) >= 8) return;
+		if (AITile.GetCargoProduction(f.source.tile, f.cargo, 1, 1, radius) <= 0) { AILog.Info("Freight pilot: pickup no longer has coal production."); return; }
+		if (AITile.GetCargoAcceptance(f.receiver.tile, f.cargo, 1, 1, radius) >= 8) { AILog.Info("Freight pilot: receiver overlaps normal coal acceptance."); return; }
+		if (!this.EnsureFreightRoad(f, root)) return;
 		if (!this.EnsureFreightFacility(f, "source", false) ||
 				!this.EnsureFreightFacility(f, "receiver", false) ||
 				!this.EnsureFreightFacility(f, "depot", true)) { AILog.Info("Freight pilot: facilities blocked or deferred."); return; }
@@ -570,7 +664,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (AIStation.GetStationID(f.source.tile) != source || AIStation.GetStationID(f.receiver.tile) != receiver) return;
 		local recipient = AIStation.GetWarehouseFactionID(receiver);
 		if (recipient != 0 && recipient != f.faction) return;
-		if (recipient == 0 && !AIStation.DesignateFactionWarehouse(receiver)) return;
+		if (recipient == 0 && !AIStation.DesignateFactionWarehouse(receiver)) { AILog.Warning("Freight pilot: native warehouse designation failed: " + AIError.GetLastErrorString()); return; }
 		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
 				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) { AILog.Warning("Freight pilot: receiver does not accept strategic coal."); return; }
 		if (!AIVehicle.IsValidVehicle(f.vehicle)) {
@@ -622,10 +716,12 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (this.anchors == null) this.anchors = {};
 		if (this.retained_services == null) this.retained_services = [];
 		this.blocked = {};
+		AILog.Info("Frontline Road Network AI v5: strategic coal pilot with industrial road spurs.");
 		while (true) {
 			local faction = AICompany.GetFactionID(AICompany.COMPANY_SELF);
 			local capital = AICompany.GetFactionCapital(AICompany.COMPANY_SELF);
 			if (faction <= 0 || !AIMap.IsValidTile(capital) || !AIRoad.IsRoadTypeAvailable(AIRoad.ROADTYPE_ROAD)) {
+				AILog.Info("Freight pilot waiting: company needs a faction, valid capital and ordinary road type.");
 				this.Sleep(1000);
 				continue;
 			}
@@ -645,7 +741,7 @@ class FrontlineRoadNetworkAI extends AIController {
 				local anchor = this.FindAnchor(centre);
 				if (anchor != AIMap.TILE_INVALID) towns[id] <- anchor;
 			}
-			if (root == null || !(root in towns)) { this.Sleep(1000); continue; }
+			if (root == null || !(root in towns)) { AILog.Info("Freight pilot waiting: capital has no permitted road anchor within 8 tiles."); this.Sleep(1000); continue; }
 			/* A changed/missing anchor invalidates cached connectivity; rebuild from
 			 * the capital, using existing roads without charging again. */
 			local reset = !(root in this.anchors);
@@ -657,8 +753,9 @@ class FrontlineRoadNetworkAI extends AIController {
 				this.anchors[root] <- towns[root];
 				this.blocked = {};
 			}
-			this.PilotService(root);
+			/* Give the initial strategic route first access to available cash. */
 			this.PilotFreight(root);
+			this.PilotService(root);
 			if (AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) {
 				AILog.Info("Road network: budget reserve reached.");
 				this.Sleep(1000);
