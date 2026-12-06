@@ -3377,13 +3377,17 @@ CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const st
 	return CommandCost();
 }
 
-/** Delete only an empty faction; prevents orphaned or silently reassigned towns. */
+/** Delete only a faction with no towns or reserves. */
 CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 {
 	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
 	auto &catalog = frontline::_faction_catalog;
 	auto id = static_cast<frontline::FactionID>(faction_id);
-	if (catalog.Find(id) == nullptr) return CMD_ERROR;
+	const auto *record = catalog.Find(id);
+	if (record == nullptr) return CMD_ERROR;
+	for (uint32_t amount : record->stockpile) {
+		if (amount != 0) return CMD_ERROR;
+	}
 	for (const Town *town : Town::Iterate()) {
 		if (town->political_faction == id) return CMD_ERROR;
 	}
