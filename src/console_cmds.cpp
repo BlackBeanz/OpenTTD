@@ -45,6 +45,10 @@
 #include "game/game.hpp"
 #include "3rdparty/fmt/chrono.h"
 #include "company_cmd.h"
+#include "company_base.h"
+#include "roadveh.h"
+#include "strategy/ares.h"
+#include "strategy/faction.h"
 #include "misc_cmd.h"
 
 #if defined(WITH_ZLIB)
@@ -126,6 +130,78 @@ public:
 static ConsoleFileList _console_file_list_savegame{AbstractFileType::Savegame, true}; ///< File storage cache for savegames.
 static ConsoleFileList _console_file_list_scenario{AbstractFileType::Scenario, false}; ///< File storage cache for scenarios.
 static ConsoleFileList _console_file_list_heightmap{AbstractFileType::Heightmap, false}; ///< File storage cache for heightmaps.
+
+/** Stage road vehicles for the offline Project Ares prototype. */
+static bool ConAresTank(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "ares_tank [commission|retire <vehicle-id>]");
+		IConsolePrint(CC_HELP, "Lists tanks and available depot vehicles. Commissioning costs faction equipment.");
+		return true;
+	}
+	if (_game_mode != GameMode::Normal) {
+		IConsolePrint(CC_ERROR, "Project Ares setup requires a running offline game.");
+		return true;
+	}
+
+	if (argv.size() == 1) {
+		bool found = false;
+		for (const RoadVehicle *vehicle : RoadVehicle::Iterate()) {
+			if (!vehicle->IsPrimaryVehicle() || vehicle->vehstatus.Test(VehState::Crashed)) continue;
+			const Company *company = Company::GetIfValid(vehicle->owner);
+			const auto *faction = company == nullptr ? nullptr : frontline::_faction_catalog.Find(company->political_faction);
+			const bool eligible = faction != nullptr && faction->front_partner != frontline::FactionID::Neutral &&
+				vehicle->IsStoppedInDepot() && vehicle->Next() == nullptr && !RoadTypeIsTram(vehicle->roadtype);
+			if (vehicle->ares_hull == 0 && !eligible) continue;
+			found = true;
+			IConsolePrint(CC_DEFAULT, "ID {} | {} | {} | {}", vehicle->index,
+				GetString(STR_VEHICLE_NAME, vehicle->index), faction == nullptr ? "Neutral" : faction->name,
+				vehicle->ares_hull == 0 ? "Eligible chassis" : fmt::format("Tank, {}/{} hull", vehicle->ares_hull, frontline::ARES_MAX_HULL));
+		}
+		if (!found) IConsolePrint(CC_DEFAULT, "No commissioned tanks or eligible depot vehicles.");
+		return true;
+	}
+	if (argv.size() != 3 || (argv[1] != "commission" && argv[1] != "retire")) return false;
+
+	const auto id = ParseInteger<uint32_t>(argv[2]);
+	RoadVehicle *vehicle = id.has_value() ? RoadVehicle::GetIfValid(VehicleID(*id)) : nullptr;
+	if (vehicle == nullptr || !vehicle->IsPrimaryVehicle() || vehicle->vehstatus.Test(VehState::Crashed) || !vehicle->IsStoppedInDepot()) {
+		IConsolePrint(CC_ERROR, "Choose a live road vehicle stopped in a depot.");
+		return true;
+	}
+
+	if (argv[1] == "retire") {
+		if (vehicle->ares_hull == 0) {
+			IConsolePrint(CC_ERROR, "That vehicle has no tank commission.");
+			return true;
+		}
+		vehicle->ares_hull = 0;
+		IConsolePrint(CC_DEFAULT, "Tank {} retired.", vehicle->index);
+	} else {
+		if (vehicle->ares_hull != 0 || vehicle->Next() != nullptr || RoadTypeIsTram(vehicle->roadtype)) {
+			IConsolePrint(CC_ERROR, "Choose an uncommissioned, non-articulated road vehicle.");
+			return true;
+		}
+
+		const Company *company = Company::GetIfValid(vehicle->owner);
+		auto &catalog = frontline::_faction_catalog;
+		const auto *faction = company == nullptr ? nullptr : catalog.Find(company->political_faction);
+		if (faction == nullptr || faction->front_partner == frontline::FactionID::Neutral) {
+			IConsolePrint(CC_ERROR, "The owning company must belong to a faction with a paired campaign front.");
+			return true;
+		}
+		if (!catalog.DebitResource(company->political_faction, frontline::Resource::Equipment, frontline::ARES_COMMISSION_EQUIPMENT)) {
+			IConsolePrint(CC_ERROR, "{} needs {} Equipment to commission a tank.", faction->name, frontline::ARES_COMMISSION_EQUIPMENT);
+			return true;
+		}
+
+		vehicle->ares_hull = frontline::ARES_MAX_HULL;
+		SetWindowDirty(WindowClass::TownDirectory, 0);
+		IConsolePrint(CC_DEFAULT, "Tank {} commissioned for {}.", vehicle->index, faction->name);
+	}
+	SetWindowDirty(WindowClass::VehicleView, vehicle->index);
+	return true;
+}
 
 /****************
  * command hooks
@@ -3031,6 +3107,7 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("rescan_game",             ConRescanGame);
 
 	IConsole::CmdRegister("companies",               ConCompanies);
+	IConsole::CmdRegister("ares_tank",                ConAresTank,         ConHookNoNetwork);
 	IConsole::AliasRegister("players",               "companies");
 
 	/* networking functions */

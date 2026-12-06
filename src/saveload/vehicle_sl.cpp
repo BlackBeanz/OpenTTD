@@ -18,6 +18,7 @@
 #include "../vehicle_func.h"
 #include "../train.h"
 #include "../roadveh.h"
+#include "../strategy/ares.h"
 #include "../ship.h"
 #include "../aircraft.h"
 #include "../timetable.h"
@@ -862,6 +863,7 @@ public:
 		SaveLoad::Variable<VarFileType::U8>("overtaking_ctr", SLE_OBJECT_ADDRESS(RoadVehicle, overtaking_ctr)),
 		SaveLoad::Variable<VarFileType::U16>("crashed_ctr", SLE_OBJECT_ADDRESS(RoadVehicle, crashed_ctr)),
 		SaveLoad::Variable<VarFileType::U8>("reverse_ctr", SLE_OBJECT_ADDRESS(RoadVehicle, reverse_ctr)),
+		SaveLoad::Variable<VarFileType::U8>("ares_hull", SLE_OBJECT_ADDRESS(RoadVehicle, ares_hull), SaveLoadVersion::FrontlineAresTanks),
 		SaveLoad::Vector<VarFileType::U8>("path.td", SLE_GLOBAL_ADDRESS(rv_path_td), SaveLoadVersion::RoadvehPathCache, SaveLoadVersion::PathCacheFormat),
 		SaveLoad::Vector<VarFileType::U32>("path.tile", SLE_GLOBAL_ADDRESS(rv_path_tile), SaveLoadVersion::RoadvehPathCache, SaveLoadVersion::PathCacheFormat),
 		SaveLoad::StructList<SlVehicleRoadVehPath>("path", SaveLoadVersion::PathCacheFormat),
@@ -900,6 +902,10 @@ public:
 		SlObject(v, this->GetLoadDescription());
 		if (!IsSavegameVersionBefore(SaveLoadVersion::RoadvehPathCache) && IsSavegameVersionBefore(SaveLoadVersion::PathCacheFormat)) {
 			ConvertPathCache(*static_cast<RoadVehicle *>(v));
+		}
+		const auto hull = RoadVehicle::From(v)->ares_hull;
+		if (hull > frontline::ARES_MAX_HULL || (hull != 0 && (!v->IsPrimaryVehicle() || v->vehstatus.Test(VehState::Crashed)))) {
+			SlErrorCorrupt("Invalid Project Ares tank hull");
 		}
 	}
 

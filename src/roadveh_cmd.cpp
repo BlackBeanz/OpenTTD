@@ -546,6 +546,7 @@ static bool RoadVehIsCrashed(RoadVehicle *v)
 
 uint RoadVehicle::Crash(bool flooded)
 {
+	this->ares_hull = 0;
 	uint victims = this->GroundVehicleBase::Crash(flooded);
 	if (this->IsFrontEngine()) {
 		victims += 1; // driver

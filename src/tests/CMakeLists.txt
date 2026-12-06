@@ -1,5 +1,6 @@
 add_test_files(
     alternating_iterator.cpp
+    ares_combat.cpp
     bitmath_func.cpp
     enum_over_optimisation.cpp
     faction_registry.cpp

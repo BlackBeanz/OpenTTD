@@ -3858,6 +3858,8 @@ STR_FRONTLINE_FRONT_STATUS_NONE                                 :{BLACK}No activ
 STR_FRONTLINE_TRANSITION_NONE                                   :{BLACK}No campaign transition
 STR_FRONTLINE_TRANSITION_PROGRESS                               :{BLACK}Town transition progress: {COMMA}/{COMMA}; other side: {COMMA}
 STR_FRONTLINE_TOWN_TRANSITION_NEWS                              :{BIG_FONT}{BLACK}{TOWN} joins {RAW_STRING} after campaign transition
+STR_FRONTLINE_ARES_TANK_CAPTION                                 :{WHITE}Tank {VEHICLE} ({NUM}/{NUM} hull)
+STR_FRONTLINE_ARES_TANK_LOST                                    :{BIG_FONT}{BLACK}{RAW_STRING} tank lost in combat
 STR_FRONTLINE_FRONT_ERROR                                       :Cannot configure campaign front; remove existing pairings first
 STR_FRONTLINE_COMPANY_NEUTRAL                                   :Faction: Neutral
 STR_FRONTLINE_COMPANY_FACTION                                   :Faction: {RAW_STRING}

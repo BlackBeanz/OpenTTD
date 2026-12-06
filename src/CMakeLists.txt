@@ -484,6 +484,8 @@ add_files(
     story_cmd.h
     story_gui.cpp
     story_type.h
+    strategy/ares.cpp
+    strategy/ares.h
     string.cpp
     string_base.h
     string_func.h

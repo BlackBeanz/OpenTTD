@@ -42,6 +42,7 @@
 #include "progress.h"
 #include "strings_func.h"
 #include "vehicle_func.h"
+#include "strategy/ares.h"
 #include "gamelog.h"
 #include "animated_tile_func.h"
 #include "engine_base.h"
@@ -1259,6 +1260,7 @@ void StateGameLoop()
 		TimerManager<TimerGameTick>::Elapsed(1);
 		RunTileLoop();
 		CallVehicleTicks();
+		frontline::AdvanceAresCombat();
 		CallLandscapeTick();
 		BasePersistentStorageArray::SwitchMode(PSM_LEAVE_GAMELOOP);
 

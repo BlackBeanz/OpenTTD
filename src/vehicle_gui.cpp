@@ -19,6 +19,7 @@
 #include "newgrf_text.h"
 #include "newgrf_debug.h"
 #include "roadveh.h"
+#include "strategy/ares.h"
 #include "train.h"
 #include "aircraft.h"
 #include "depot_map.h"
@@ -3172,6 +3173,9 @@ public:
 		if (widget != WID_VV_CAPTION) return this->Window::GetWidgetString(widget, stringid);
 
 		const Vehicle *v = Vehicle::Get(this->window_number);
+		if (v->type == VehicleType::Road && RoadVehicle::From(v)->ares_hull != 0) {
+			return GetString(STR_FRONTLINE_ARES_TANK_CAPTION, v->index, RoadVehicle::From(v)->ares_hull, frontline::ARES_MAX_HULL);
+		}
 		return GetString(STR_VEHICLE_VIEW_CAPTION, v->index);
 	}
 

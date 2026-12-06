@@ -22,6 +22,7 @@
 #include "core/random_func.hpp"
 #include "vehiclelist.h"
 #include "road.h"
+#include "roadveh.h"
 #include "ai/ai.hpp"
 #include "news_func.h"
 #include "strings_func.h"
@@ -443,6 +444,10 @@ static CommandCost CopyHeadSpecificThings(Vehicle *old_head, Vehicle *new_head, 
 	if (cost.Succeeded() && old_head != new_head && flags.Test(DoCommandFlag::Execute)) {
 		/* Copy other things which cannot be copied by a command and which shall not stay reset from the build vehicle command */
 		new_head->CopyVehicleConfigAndStatistics(old_head);
+		/* Carry a tank commission across chassis renewal without repairing hull or duplicating it on clones. */
+		if (new_head->type == VehicleType::Road && new_head->Next() == nullptr && RoadTypeIsRoad(RoadVehicle::From(new_head)->roadtype)) {
+			RoadVehicle::From(new_head)->ares_hull = RoadVehicle::From(old_head)->ares_hull;
+		}
 		GroupStatistics::AddProfitLastYear(new_head);
 
 		/* Switch vehicle windows/news to the new vehicle, so they are not closed/deleted when the old vehicle is sold */
