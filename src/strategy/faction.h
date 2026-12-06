@@ -25,9 +25,9 @@ constexpr bool IsPrototypeFaction(FactionID faction)
 }
 
 /** Directory selection: zero means all towns, otherwise faction ID plus one. */
-constexpr bool MatchesPrototypeFactionFilter(FactionID faction, int filter)
+constexpr bool MatchesFactionFilter(FactionID faction, int filter)
 {
-	return filter == 0 || (IsPrototypeFaction(faction) && filter == static_cast<int>(faction) + 1);
+	return filter == 0 || filter == static_cast<int>(faction) + 1;
 }
 
 /** Cycle through the fixed roster, including neutral. */
