@@ -396,7 +396,6 @@ struct CITYChunkHandler : ChunkHandler {
 			Town *t = Town::CreateAtIndex(TownID(index));
 			SlObject(t, slt);
 
-			if (!frontline::IsPrototypeFaction(t->political_faction)) SlErrorCorrupt("Invalid Frontline town faction");
 
 			if (IsSavegameVersionBefore(SaveLoadVersion::ScriptTownGrowth)) {
 				/* Passengers and mail were always treated as slots 0 and 2 in older saves. */
@@ -428,10 +427,48 @@ struct CITYChunkHandler : ChunkHandler {
 	}
 };
 
+/** Scenario-owned faction table; older saves have the reset default roster. */
+static const SaveLoad _faction_desc[] = {
+	SaveLoad::String("name", SLE_OBJECT_ADDRESS(frontline::FactionRecord, name)),
+};
+
+struct FCTNChunkHandler : ChunkHandler {
+	FCTNChunkHandler() : ChunkHandler("FCTN", ChunkType::Table) {}
+
+	void Save() const override
+	{
+		SlTableHeader(_faction_desc);
+		for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+			auto copy = record;
+			SlSetArrayIndex(static_cast<uint16_t>(id));
+			SlObject(&copy, _faction_desc);
+		}
+	}
+
+	void Load() const override
+	{
+		if (IsSavegameVersionBefore(SaveLoadVersion::FrontlineFactionCatalog)) SlErrorCorrupt("Unexpected faction catalog");
+		auto &catalog = frontline::_faction_catalog;
+		if (catalog.WasLoaded()) SlErrorCorrupt("Duplicate faction catalog");
+		catalog.Clear();
+		const auto slt = SlTableHeader(_faction_desc);
+		int index;
+		while ((index = SlIterateArray()) != -1) {
+			if (index < 1 || index > frontline::FactionCatalog::MAX_FACTIONS) SlErrorCorrupt("Invalid faction ID");
+			frontline::FactionRecord record;
+			SlObject(&record, slt);
+			if (!catalog.Insert(static_cast<frontline::FactionID>(index), record.name)) SlErrorCorrupt("Invalid faction record");
+		}
+		catalog.MarkLoaded();
+	}
+};
+
+static const FCTNChunkHandler FCTN;
 static const HIDSChunkHandler HIDS;
 static const CITYChunkHandler CITY;
 static const ChunkHandlerRef town_chunk_handlers[] = {
 	HIDS,
+	FCTN,
 	CITY,
 };
 
