@@ -65,6 +65,12 @@
 	return ScriptObject::Command<Commands::TownSetText>::Do(town_id, text != nullptr ? text->GetEncodedText() : EncodedString{});
 }
 
+/* static */ SQInteger ScriptTown::GetFactionID(TownID town_id)
+{
+	if (!IsValidTown(town_id)) return -1;
+	return static_cast<SQInteger>(::Town::Get(town_id)->political_faction);
+}
+
 /* static */ SQInteger ScriptTown::GetPopulation(TownID town_id)
 {
 	if (!IsValidTown(town_id)) return -1;
