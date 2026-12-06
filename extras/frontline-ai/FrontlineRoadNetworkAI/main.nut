@@ -76,7 +76,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		local open = AIList();
 		open.Sort(AIList.SORT_BY_VALUE, AIList.SORT_ASCENDING);
 		local g = {};
-		local parent = {};
+		local predecessor = {};
 		g[start] <- 0;
 		open.AddItem(start, AIMap.DistanceManhattan(start, goal));
 		local expanded = 0;
@@ -87,7 +87,7 @@ class FrontlineRoadNetworkAI extends AIController {
 			if (here == goal) {
 				local path = [goal];
 				while (here != start) {
-					here = parent[here];
+					here = predecessor[here];
 					path.append(here);
 					if (path.len() > 129) return null;
 				}
@@ -104,7 +104,7 @@ class FrontlineRoadNetworkAI extends AIController {
 				local score = g[here] + cost;
 				if (next in g && g[next] <= score) continue;
 				g[next] <- score;
-				parent[next] <- here;
+				predecessor[next] <- here;
 				local priority = score + AIMap.DistanceManhattan(next, goal);
 				if (open.HasItem(next)) open.SetValue(next, priority);
 				else open.AddItem(next, priority);
