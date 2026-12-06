@@ -431,6 +431,7 @@ enum class SaveLoadVersion : uint16_t {
 	FrontlineStockpiles, ///< Fork-local saveload version: 373. Persist strategic resource balances.
 	FrontlineWarehouses, ///< Fork-local saveload version: 374. Persist station warehouse designation.
 	FrontlineResourceCycle, ///< Fork-local saveload version: 375. Persist monthly resource report.
+	FrontlineCampaignFront, ///< Fork-local saveload version: 376. Persist abstract campaign fronts.
 
 	MaxVersion, ///< Highest possible saveload version.
 };
