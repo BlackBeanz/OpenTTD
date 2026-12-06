@@ -3857,6 +3857,7 @@ STR_FRONTLINE_FRONT_STATUS                                      :{BLACK}Last fro
 STR_FRONTLINE_FRONT_STATUS_NONE                                 :{BLACK}No active front
 STR_FRONTLINE_TRANSITION_NONE                                   :{BLACK}No campaign transition
 STR_FRONTLINE_TRANSITION_PROGRESS                               :{BLACK}Town transition progress: {COMMA}/{COMMA}; other side: {COMMA}
+STR_FRONTLINE_TOWN_TRANSITION_NEWS                              :{BIG_FONT}{BLACK}{TOWN} joins {RAW_STRING} after campaign transition
 STR_FRONTLINE_FRONT_ERROR                                       :Cannot configure campaign front; remove existing pairings first
 STR_FRONTLINE_COMPANY_NEUTRAL                                   :Faction: Neutral
 STR_FRONTLINE_COMPANY_FACTION                                   :Faction: {RAW_STRING}
