@@ -12,10 +12,12 @@
 #include "script_map.hpp"
 #include "script_town.hpp"
 #include "script_cargo.hpp"
+#include "script_company.hpp"
 #include "../../station_base.h"
 #include "../../roadstop_base.h"
 #include "../../town.h"
 #include "../../station_cmd.h"
+#include "../../station_func.h"
 
 #include "../../safeguards.h"
 
@@ -225,6 +227,36 @@ template <bool Tfrom, bool Tvia>
 	if (!IsValidStation(station_id)) return TownID::Invalid();
 
 	return ::Station::Get(station_id)->town->index;
+}
+
+/* static */ SQInteger ScriptStation::GetWarehouseFactionID(StationID station_id)
+{
+	if (!IsValidStation(station_id)) return -1;
+	const Station *st = ::Station::Get(station_id);
+	if (!st->HasWarehouseFreightAccess() || !frontline::_faction_catalog.Contains(st->warehouse_faction)) return 0;
+	return static_cast<SQInteger>(st->warehouse_faction);
+}
+
+/* static */ bool ScriptStation::WarehouseAcceptsCargo(StationID station_id, CargoType cargo_type)
+{
+	if (!IsValidStation(station_id) || !ScriptCargo::IsValidCargo(cargo_type)) return false;
+	return ::StationWarehouseAccepts(::Station::Get(station_id), cargo_type);
+}
+
+/* static */ bool ScriptStation::DesignateFactionWarehouse(StationID station_id)
+{
+	EnforceCompanyModeValid(false);
+	EnforcePrecondition(false, IsValidStation(station_id));
+	const Station *st = ::Station::Get(station_id);
+	EnforcePrecondition(false, st->owner == ScriptObject::GetCompany());
+	EnforcePrecondition(false, st->HasWarehouseFreightAccess());
+	const SQInteger faction = ScriptCompany::GetFactionID(ScriptCompany::COMPANY_SELF);
+	EnforcePrecondition(false, faction > 0);
+	const auto id = static_cast<frontline::FactionID>(faction);
+	EnforcePrecondition(false, frontline::_faction_catalog.Contains(id));
+	if (st->warehouse_faction == id) return true;
+	EnforcePrecondition(false, st->warehouse_faction == frontline::FactionID::Neutral);
+	return ScriptObject::Command<Commands::SetStationWarehouse>::Do(station_id, static_cast<uint16_t>(id), frontline::RESOURCE_COUNT);
 }
 
 /* static */ bool ScriptStation::IsAirportClosed(StationID station_id)
