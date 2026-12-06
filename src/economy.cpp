@@ -1999,6 +1999,7 @@ static void AdvanceFrontlineResourceMonth()
 	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
 		frontline::_faction_catalog.AdvanceResourceMonth(id, populations[id], available);
 	}
+	frontline::_faction_catalog.AdvanceFrontMonth();
 	SetWindowDirty(WindowClass::TownDirectory, 0);
 }
 

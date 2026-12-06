@@ -415,6 +415,25 @@ static DropDownList GetFrontlineFactionList(bool directory)
 	return list;
 }
 
+/** List only available front partners, and retain the current partner for inspection. */
+static DropDownList GetFrontlineFrontList(frontline::FactionID faction)
+{
+	DropDownList list;
+	list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_FRONT_NONE, 0));
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		if (frontline::_faction_catalog.CanSetFront(faction, id)) {
+			list.push_back(MakeDropDownListStringItem(GetString(STR_FRONTLINE_FRONT_PARTNER, record.name), static_cast<int>(id)));
+		}
+	}
+	return list;
+}
+
+static std::string GetFrontlineFrontStatus(uint8_t supply)
+{
+	if (supply == frontline::FRONT_NOT_EVALUATED) return GetString(STR_FRONTLINE_FRONT_PENDING);
+	return GetString(STR_FRONTLINE_FRONT_SCORE, supply, frontline::FRONT_MONTHLY_PACKAGES);
+}
+
 static bool IsFrontlineFilterValid(int filter)
 {
 	return filter == 0 || (filter >= 1 && filter <= frontline::FactionCatalog::MAX_FACTIONS + 1 &&
@@ -844,6 +863,10 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_RESOURCE_MONTH), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
 				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_RESOURCE_OUTPUT), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
+			NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FRONT), SetFill(1, 0), SetResize(1, 0), SetToolTip(STR_FRONTLINE_FRONT_TOOLTIP),
+			NWidget(WWT_PANEL, Colours::Brown),
+				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_FRONT_STATUS), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
+			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown),
@@ -1010,6 +1033,14 @@ public:
 				return GetString(STR_FRONTLINE_LISTED_POPULATION, static_cast<uint64_t>(this->towns.size()), population);
 			}
 
+			case WID_TD_FRONT:
+			case WID_TD_FRONT_STATUS: {
+				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
+				const auto *partner = record != nullptr ? frontline::_faction_catalog.Find(record->front_partner) : nullptr;
+				if (widget == WID_TD_FRONT) return partner == nullptr ? GetString(STR_FRONTLINE_FRONT_NONE) : GetString(STR_FRONTLINE_FRONT_PARTNER, partner->name);
+				if (partner == nullptr) return GetString(STR_FRONTLINE_FRONT_STATUS_NONE);
+				return GetString(STR_FRONTLINE_FRONT_STATUS, GetFrontlineFrontStatus(record->front_supply), GetFrontlineFrontStatus(partner->front_supply));
+			}
 			case WID_TD_RESOURCE_MONTH:
 			case WID_TD_RESOURCE_OUTPUT: {
 				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
@@ -1148,6 +1179,27 @@ public:
 				size = maxdim(size, d);
 				break;
 			}
+			case WID_TD_FRONT: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_FRONT_NONE);
+				for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+					d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_FRONT_PARTNER, record.name)));
+				}
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_TD_FRONT_STATUS: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_FRONT_STATUS_NONE);
+				const auto pending = GetFrontlineFrontStatus(frontline::FRONT_NOT_EVALUATED);
+				const auto full = GetFrontlineFrontStatus(frontline::FRONT_MONTHLY_PACKAGES);
+				d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_FRONT_STATUS, pending, pending)));
+				d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_FRONT_STATUS, full, full)));
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
 			case WID_TD_RESOURCE_MONTH:
 			case WID_TD_RESOURCE_OUTPUT: {
 				Dimension d = GetStringBoundingBox(widget == WID_TD_RESOURCE_MONTH ? STR_FRONTLINE_MONTH_NONE : STR_FRONTLINE_OUTPUT_NONE);
@@ -1227,6 +1279,13 @@ public:
 				ShowDropDownList(this, GetFrontlineFactionList(true), this->faction_filter, WID_TD_FACTION_FILTER);
 				break;
 
+			case WID_TD_FRONT: {
+				if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1) return;
+				const auto id = static_cast<frontline::FactionID>(this->faction_filter - 1);
+				const auto *record = frontline::_faction_catalog.Find(id);
+				if (record != nullptr) ShowDropDownList(this, GetFrontlineFrontList(id), static_cast<int>(record->front_partner), WID_TD_FRONT);
+				break;
+			}
 			case WID_TD_RESOURCE: {
 				if (this->faction_filter <= 1) return;
 				const auto *record = frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1));
@@ -1299,6 +1358,11 @@ public:
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_TD_FRONT) {
+			if (_game_mode != GameMode::Editor || _networking || this->faction_filter <= 1 || index < 0 || index > frontline::FactionCatalog::MAX_FACTIONS) return;
+			Command<Commands::SetFactionFront>::Post(STR_FRONTLINE_FRONT_ERROR, static_cast<uint16_t>(this->faction_filter - 1), static_cast<uint16_t>(index));
+			return;
+		}
 		if (widget == WID_TD_RESOURCE) {
 			if (index < 0 || index >= frontline::RESOURCE_COUNT) return;
 			this->resource_selected = static_cast<uint8_t>(index);
@@ -1358,6 +1422,7 @@ public:
 		this->SetWidgetDisabledState(WID_TD_FACTION_COLOUR, !editable || !selected);
 		const auto *record = selected ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
 		this->SetWidgetDisabledState(WID_TD_FACTION_CAPITAL, record == nullptr || record->capital == frontline::NO_CAPITAL);
+		this->SetWidgetDisabledState(WID_TD_FRONT, !editable || record == nullptr);
 		this->SetWidgetDisabledState(WID_TD_RESOURCE, record == nullptr);
 		this->SetWidgetDisabledState(WID_TD_RESOURCE_EDIT, !editable || record == nullptr);
 		this->DrawWidgets();

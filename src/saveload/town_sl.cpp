@@ -437,6 +437,8 @@ static const SaveLoad _faction_desc[] = {
 	SaveLoad::Array<VarFileType::U32, frontline::RESOURCE_COUNT>("monthly_consumed", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.consumed), SaveLoadVersion::FrontlineResourceCycle),
 	SaveLoad::Variable<VarFileType::U32>("monthly_equipment", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.equipment_produced), SaveLoadVersion::FrontlineResourceCycle),
 	SaveLoad::Variable<VarFileType::Bool>("monthly_completed", SLE_OBJECT_ADDRESS(frontline::FactionRecord, last_month.completed), SaveLoadVersion::FrontlineResourceCycle),
+	SaveLoad::Variable<VarFileType::U16>("front_partner", SLE_OBJECT_ADDRESS(frontline::FactionRecord, front_partner), SaveLoadVersion::FrontlineCampaignFront),
+	SaveLoad::Variable<VarFileType::U8>("front_supply", SLE_OBJECT_ADDRESS(frontline::FactionRecord, front_supply), SaveLoadVersion::FrontlineCampaignFront),
 };
 
 struct FCTNChunkHandler : ChunkHandler {
@@ -472,7 +474,9 @@ struct FCTNChunkHandler : ChunkHandler {
 			}
 			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineStockpiles) && !catalog.RestoreStockpile(id, record.stockpile)) SlErrorCorrupt("Invalid faction stockpile");
 			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineResourceCycle) && !catalog.RestoreMonthlyReport(id, record.last_month)) SlErrorCorrupt("Invalid monthly resource report");
+			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineCampaignFront) && !catalog.RestoreFront(id, record.front_partner, record.front_supply)) SlErrorCorrupt("Invalid campaign front");
 		}
+		if (!catalog.ValidateFronts()) SlErrorCorrupt("Invalid reciprocal campaign fronts");
 		catalog.MarkLoaded();
 	}
 };

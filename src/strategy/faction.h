@@ -70,6 +70,8 @@ struct FactionRecord {
 	uint16_t capital = NO_CAPITAL;
 	Stockpile stockpile{}; ///< Scenario-owned strategic resource balances.
 	MonthlyResourceReport last_month{}; ///< Most recently completed economic cycle.
+	FactionID front_partner = FactionID::Neutral; ///< Reciprocal partner of an abstract campaign front.
+	uint8_t front_supply = FRONT_NOT_EVALUATED; ///< Packages funded in the last completed front month.
 };
 
 /** Ordered persistent catalog; town objects remain the affiliation authority. */
@@ -202,6 +204,69 @@ public:
 		return true;
 	}
 
+	/** One abstract front per faction; both sides must be free or already paired. */
+	bool CanSetFront(FactionID id, FactionID partner) const
+	{
+		const auto *a = this->Find(id);
+		if (a == nullptr || id == partner) return false;
+		if (partner == FactionID::Neutral) return true;
+		const auto *b = this->Find(partner);
+		return b != nullptr && (a->front_partner == FactionID::Neutral || a->front_partner == partner) &&
+			(b->front_partner == FactionID::Neutral || b->front_partner == id);
+	}
+
+	bool SetFront(FactionID id, FactionID partner)
+	{
+		if (!this->CanSetFront(id, partner)) return false;
+		auto &a = this->records.at(id);
+		if (a.front_partner == partner) return true;
+		if (partner == FactionID::Neutral) {
+			auto &b = this->records.at(a.front_partner);
+			b.front_partner = FactionID::Neutral;
+			b.front_supply = FRONT_NOT_EVALUATED;
+		} else {
+			auto &b = this->records.at(partner);
+			b.front_partner = id;
+			b.front_supply = FRONT_NOT_EVALUATED;
+		}
+		a.front_partner = partner;
+		a.front_supply = FRONT_NOT_EVALUATED;
+		return true;
+	}
+
+	/** Restore raw references before all records exist; validate reciprocity after loading. */
+	bool RestoreFront(FactionID id, FactionID partner, uint8_t packages)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || id == partner || !ValidFrontSupply(packages)) return false;
+		if (partner == FactionID::Neutral && packages != FRONT_NOT_EVALUATED) return false;
+		it->second.front_partner = partner;
+		it->second.front_supply = packages;
+		return true;
+	}
+
+	bool ValidateFronts() const
+	{
+		for (const auto &[id, record] : this->records) {
+			if (!ValidFrontSupply(record.front_supply)) return false;
+			if (record.front_partner == FactionID::Neutral) {
+				if (record.front_supply != FRONT_NOT_EVALUATED) return false;
+				continue;
+			}
+			const auto *partner = this->Find(record.front_partner);
+			if (record.front_partner == id || partner == nullptr || partner->front_partner != id) return false;
+		}
+		return true;
+	}
+
+	/** Each side is charged independently, once per economy month, after civilian production. */
+	void AdvanceFrontMonth()
+	{
+		for (auto &[id, record] : this->records) {
+			if (record.front_partner != FactionID::Neutral) record.front_supply = RunFrontMonth(record.stockpile);
+		}
+	}
+
 	bool RestoreStockpile(FactionID id, const Stockpile &stock)
 	{
 		auto it = this->records.find(id);
@@ -213,7 +278,7 @@ public:
 	bool Remove(FactionID id)
 	{
 		auto it = this->records.find(id);
-		if (it == this->records.end() || !EmptyStockpile(it->second.stockpile)) return false;
+		if (it == this->records.end() || !EmptyStockpile(it->second.stockpile) || it->second.front_partner != FactionID::Neutral) return false;
 		this->records.erase(it);
 		return true;
 	}

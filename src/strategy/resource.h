@@ -200,5 +200,29 @@ constexpr bool ValidMonthlyReport(const MonthlyResourceReport &report)
 	return report.completed || (EmptyStockpile(report.demand) && EmptyStockpile(report.consumed) && report.equipment_produced == 0);
 }
 
+/** Fictional campaign supply score, independent of physical combat or vehicle simulation. */
+inline constexpr uint8_t FRONT_MONTHLY_PACKAGES = 4;
+inline constexpr uint8_t FRONT_NOT_EVALUATED = 255;
+
+constexpr uint8_t RunFrontMonth(Stockpile &stock)
+{
+	constexpr auto fuel = static_cast<uint8_t>(Resource::Fuel);
+	constexpr auto supplies = static_cast<uint8_t>(Resource::IndustrialSupplies);
+	constexpr auto equipment = static_cast<uint8_t>(Resource::Equipment);
+	uint32_t packages = FRONT_MONTHLY_PACKAGES;
+	for (auto index : std::array{fuel, supplies, equipment}) {
+		if (stock[index] < packages) packages = stock[index];
+	}
+	stock[fuel] -= packages;
+	stock[supplies] -= packages;
+	stock[equipment] -= packages;
+	return static_cast<uint8_t>(packages);
+}
+
+constexpr bool ValidFrontSupply(uint8_t packages)
+{
+	return packages <= FRONT_MONTHLY_PACKAGES || packages == FRONT_NOT_EVALUATED;
+}
+
 } // namespace frontline
 #endif
