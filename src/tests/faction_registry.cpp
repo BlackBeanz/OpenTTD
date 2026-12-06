@@ -372,3 +372,84 @@ TEST_CASE("Frontline warehouses - final cargo allocation is disjoint")
 	CHECK(AllocateFinalDelivery(100, 100, true, true).warehouse == 0);
 	CHECK(AllocateFinalDelivery(0, 0, true, true).Total() == 0);
 }
+
+TEST_CASE("Frontline economy - civilian consumption and equipment recipe")
+{
+	using namespace frontline;
+	Stockpile stock{20, 10, 8, 10, 7, 6, 0};
+	std::array<bool, RESOURCE_COUNT> available{};
+	available.fill(true);
+	const auto report = RunResourceMonth(stock, 2000, available);
+	CHECK(report.completed);
+	CHECK(report.demand[0] == 20);
+	CHECK(report.demand[1] == 6);
+	CHECK(report.demand[2] == 4);
+	CHECK(report.demand[3] == 8);
+	CHECK(report.demand[5] == 2);
+	CHECK(report.consumed == report.demand);
+	CHECK(report.equipment_produced == 2);
+	const Stockpile expected{0, 4, 4, 2, 7, 4, 2};
+	CHECK(stock == expected);
+	CHECK(ValidMonthlyReport(report));
+}
+
+TEST_CASE("Frontline economy - shortages unavailable cargo and capacity")
+{
+	using namespace frontline;
+	std::array<bool, RESOURCE_COUNT> available{};
+	available[static_cast<uint8_t>(Resource::Coal)] = true;
+	available[static_cast<uint8_t>(Resource::Fuel)] = true;
+	Stockpile stock{9, 2, 5, 1, 0, 10, MAX_STOCKPILE - 1};
+	const auto report = RunResourceMonth(stock, 1000, available);
+	CHECK(report.demand[0] == 0);
+	CHECK(stock[0] == 9);
+	CHECK(report.demand[1] == 3);
+	CHECK(report.consumed[1] == 2);
+	CHECK(report.consumed[3] == 1);
+	CHECK(report.equipment_produced == 0);
+	CHECK(stock[2] == 5);
+	CHECK(stock[5] == 10);
+	CHECK(ValidMonthlyReport(report));
+	stock[1] = 10;
+	const auto capped = RunResourceMonth(stock, 2000, available);
+	CHECK(capped.equipment_produced == 1);
+	CHECK(stock[6] == MAX_STOCKPILE);
+	CHECK(stock[2] == 3);
+	CHECK(stock[5] == 9);
+	const auto full = RunResourceMonth(stock, 1000, available);
+	CHECK(full.equipment_produced == 0);
+	CHECK(stock[2] == 3);
+	CHECK(stock[5] == 9);
+	CHECK(ValidMonthlyReport(full));
+	CHECK(PopulationDemand(UINT64_MAX, 100) == MAX_STOCKPILE);
+}
+
+TEST_CASE("Frontline economy - isolated cycles and report restoration")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto north = FactionID::NorthernFederation;
+	const auto south = FactionID::SouthernRepublic;
+	std::array<bool, RESOURCE_COUNT> available{};
+	available.fill(true);
+	REQUIRE(catalog.SetResource(north, Resource::Coal, 10));
+	REQUIRE(catalog.SetResource(south, Resource::Coal, 10));
+	CHECK_FALSE(catalog.AdvanceResourceMonth(FactionID::Neutral, 1000, available));
+	REQUIRE(catalog.AdvanceResourceMonth(north, 1000, available));
+	CHECK(catalog.Find(north)->stockpile[3] == 6);
+	CHECK(catalog.Find(south)->stockpile[3] == 10);
+	CHECK_FALSE(catalog.Find(south)->last_month.completed);
+	REQUIRE(catalog.AdvanceResourceMonth(south, 0, available));
+	CHECK(catalog.Find(south)->stockpile[3] == 10);
+	CHECK(catalog.Find(south)->last_month.equipment_produced == 0);
+	const auto report = catalog.Find(north)->last_month;
+	REQUIRE(catalog.RestoreMonthlyReport(south, report));
+	CHECK(catalog.Find(south)->last_month.consumed == report.consumed);
+	auto invalid = report;
+	invalid.consumed[3] = invalid.demand[3] + 1;
+	CHECK_FALSE(catalog.RestoreMonthlyReport(south, invalid));
+	CHECK(catalog.Find(south)->last_month.consumed == report.consumed);
+	catalog.Reset();
+	CHECK_FALSE(catalog.Find(north)->last_month.completed);
+}
