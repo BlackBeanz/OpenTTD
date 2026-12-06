@@ -1097,9 +1097,10 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 	uint accepted_ind = DeliverGoodsToIndustry(st, cargo_type, num_pieces, src.type == SourceType::Industry ? src.ToIndustryID() : IndustryID::Invalid(), company->index);
 
 	/* Preserve ordinary industry priority. A designated warehouse receives the remaining eligible cargo. */
-	const uint accepted_warehouse = StationWarehouseAccepts(st, cargo_type) ? num_pieces - accepted_ind : 0;
-	const uint accepted_town = st->always_accepted.Test(cargo_type) ? num_pieces - accepted_ind - accepted_warehouse : 0;
-	const uint accepted_total = accepted_ind + accepted_warehouse + accepted_town;
+	const auto allocation = frontline::AllocateFinalDelivery(num_pieces, accepted_ind, StationWarehouseAccepts(st, cargo_type), st->always_accepted.Test(cargo_type));
+	const uint accepted_warehouse = allocation.warehouse;
+	const uint accepted_town = allocation.town;
+	const uint accepted_total = allocation.Total();
 	RecordFrontlineDelivery(st->warehouse_faction, cargo_type, accepted_warehouse);
 
 	/* Update station statistics */
@@ -1122,12 +1123,11 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 	/* Determine profit */
 	Money profit = GetTransportedGoodsIncome(accepted_total, distance, periods_in_transit, cargo_type);
 
-	/* Update the cargo monitor. Only count the amount not accepted by an industry, as DeliverGoodsToIndustry will
-	 * have updated the cargo monitor for that already. */
+	/* Only actual town deliveries count for the existing town cargo monitor; industry shares were already recorded. */
 	AddCargoDelivery(cargo_type, company->index, accepted_town, src, st);
 
 	/* Modify profit if a subsidy is in effect */
-	if (accepted_ind + accepted_town > 0 && CheckSubsidised(cargo_type, company->index, src, st)) {
+	if ((accepted_warehouse == 0 || accepted_ind + accepted_town > 0) && CheckSubsidised(cargo_type, company->index, src, st)) {
 		const Money eligible_profit = accepted_warehouse == 0 ? profit : GetTransportedGoodsIncome(accepted_ind + accepted_town, distance, periods_in_transit, cargo_type);
 		switch (_settings_game.difficulty.subsidy_multiplier) {
 			case 0:  profit += eligible_profit >> 1; break;
