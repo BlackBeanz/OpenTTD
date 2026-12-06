@@ -866,6 +866,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_town_directory_widge
 			NWidget(WWT_DROPDOWN, Colours::Brown, WID_TD_FRONT), SetFill(1, 0), SetResize(1, 0), SetToolTip(STR_FRONTLINE_FRONT_TOOLTIP),
 			NWidget(WWT_PANEL, Colours::Brown),
 				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_FRONT_STATUS), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
+				NWidget(WWT_TEXT, Colours::Invalid, WID_TD_FRONT_TRANSITION), SetPadding(2, 2, 2, 2), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
 			NWidget(WWT_PANEL, Colours::Brown, WID_TD_LIST), SetToolTip(STR_TOWN_DIRECTORY_LIST_TOOLTIP),
 							SetFill(1, 0), SetResize(1, 1), SetScrollbar(WID_TD_SCROLLBAR), EndContainer(),
@@ -1034,10 +1035,15 @@ public:
 			}
 
 			case WID_TD_FRONT:
-			case WID_TD_FRONT_STATUS: {
+			case WID_TD_FRONT_STATUS:
+			case WID_TD_FRONT_TRANSITION: {
 				const auto *record = this->faction_filter > 1 ? frontline::_faction_catalog.Find(static_cast<frontline::FactionID>(this->faction_filter - 1)) : nullptr;
 				const auto *partner = record != nullptr ? frontline::_faction_catalog.Find(record->front_partner) : nullptr;
 				if (widget == WID_TD_FRONT) return partner == nullptr ? GetString(STR_FRONTLINE_FRONT_NONE) : GetString(STR_FRONTLINE_FRONT_PARTNER, partner->name);
+				if (widget == WID_TD_FRONT_TRANSITION) {
+					if (partner == nullptr) return GetString(STR_FRONTLINE_TRANSITION_NONE);
+					return GetString(STR_FRONTLINE_TRANSITION_PROGRESS, record->front_transition_progress, frontline::FRONT_TRANSITION_MONTHS, partner->front_transition_progress);
+				}
 				if (partner == nullptr) return GetString(STR_FRONTLINE_FRONT_STATUS_NONE);
 				return GetString(STR_FRONTLINE_FRONT_STATUS, GetFrontlineFrontStatus(record->front_supply), GetFrontlineFrontStatus(partner->front_supply));
 			}
@@ -1184,6 +1190,14 @@ public:
 				for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
 					d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_FRONT_PARTNER, record.name)));
 				}
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+			case WID_TD_FRONT_TRANSITION: {
+				Dimension d = GetStringBoundingBox(STR_FRONTLINE_TRANSITION_NONE);
+				d = maxdim(d, GetStringBoundingBox(GetString(STR_FRONTLINE_TRANSITION_PROGRESS, frontline::FRONT_TRANSITION_MONTHS, frontline::FRONT_TRANSITION_MONTHS, frontline::FRONT_TRANSITION_MONTHS)));
 				d.width += padding.width;
 				d.height += padding.height;
 				size = maxdim(size, d);
