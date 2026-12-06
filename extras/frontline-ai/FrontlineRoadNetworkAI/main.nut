@@ -9,9 +9,11 @@ class FrontlineRoadNetworkAI extends AIController {
 	blocked = null;
 	service = null;
 	retained_services = null;
+	freight = null;
+	freight_next_tick = 0;
 
 	function Save() {
-		return { faction = this.faction, capital = this.capital, anchors = this.anchors == null ? {} : this.anchors, service = this.service, retained_services = this.retained_services == null ? [] : this.retained_services };
+		return { faction = this.faction, capital = this.capital, anchors = this.anchors == null ? {} : this.anchors, service = this.service, retained_services = this.retained_services == null ? [] : this.retained_services, freight = this.freight };
 	}
 
 	function Load(version, data) {
@@ -23,6 +25,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		}
 		if ("service" in data && typeof data.service == "table") this.service = data.service;
 		if ("retained_services" in data && typeof data.retained_services == "array") this.retained_services = data.retained_services;
+		if ("freight" in data && typeof data.freight == "table") this.freight = data.freight;
 	}
 
 	function Offset(tile, dx, dy) {
@@ -396,6 +399,225 @@ class FrontlineRoadNetworkAI extends AIController {
 		AILog.Info("Pilot bus service launched: capital to " + AITown.GetName(s.town));
 	}
 
+
+	/* One coal pilot, deliberately restricted to an existing bidirectional
+	 * road corridor. Use ordinary paid construction and cargo delivery. */
+	function FindCoalEngine() {
+		local best = null;
+		local price = null;
+		foreach (engine, unused in AIEngineList(AIVehicle.VT_ROAD)) {
+			if (!AIEngine.IsBuildable(engine) || AIEngine.IsArticulated(engine) ||
+					!AIEngine.CanRunOnRoad(engine, AIRoad.ROADTYPE_ROAD) ||
+					!AIEngine.HasPowerOnRoad(engine, AIRoad.ROADTYPE_ROAD) || AIEngine.GetCapacity(engine) <= 0) continue;
+			local cargo = AIEngine.GetCargoType(engine);
+			if (!AICargo.IsValidCargo(cargo) || AICargo.GetCargoLabel(cargo) != "COAL" ||
+					AICargo.HasCargoClass(cargo, AICargo.CC_PASSENGERS)) continue;
+			local cost = AIEngine.GetPrice(engine);
+			if (best == null || cost < price || (cost == price && engine < best)) {
+				best = engine;
+				price = cost;
+			}
+		}
+		return best;
+	}
+
+	function FreightEligible(f) {
+		return f != null && this.CurrentIdentity() && f.faction == this.faction &&
+			f.capital == this.capital && AIIndustry.IsValidIndustry(f.industry) &&
+			AIIndustry.GetLocation(f.industry) == f.industry_tile &&
+			AICargo.IsValidCargo(f.cargo) && AICargo.GetCargoLabel(f.cargo) == "COAL";
+	}
+
+	/* Choose a clear bay or depot next to the already connected road set.
+	 * kind 0 = productive source, 1 = receiver without ordinary acceptance,
+	 * 2 = depot. Select stable nearest-site/front tie breaks. */
+	function FreightSite(centre, roads, cargo, kind, excluded) {
+		local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRUCK_STOP);
+		local best = null;
+		for (local dx = -8; dx <= 8; dx++) {
+			for (local dy = -8; dy <= 8; dy++) {
+				if (abs(dx) + abs(dy) > 8) continue;
+				local site = this.Offset(centre, dx, dy);
+				if (!AIMap.IsValidTile(site) || this.IsRoad(site) || !this.Candidate(site)) continue;
+				local reserved = false;
+				foreach (tile in excluded) if (tile == site) { reserved = true; break; }
+				if (reserved) continue;
+				if (kind == 0 && AITile.GetCargoProduction(site, cargo, 1, 1, radius) <= 0) continue;
+				if (kind == 1 && AITile.GetCargoAcceptance(site, cargo, 1, 1, radius) >= 8) continue;
+				foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
+					local front = this.Offset(site, d[0], d[1]);
+					if (!(front in roads) || !this.IsRoad(front) || !AICompany.CanBuildFactionRoadAt(front)) continue;
+					local distance = AIMap.DistanceManhattan(centre, site);
+					if (best == null || distance < best.distance ||
+							(distance == best.distance && (site < best.tile || (site == best.tile && front < best.front)))) {
+						best = { tile = site, front = front, distance = distance };
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	function ChooseFreight(root, engine) {
+		local cargo = AIEngine.GetCargoType(engine);
+		local roads = this.RoadComponent(this.anchors[root], null, 0, 8000);
+		if (!this.CurrentIdentity()) return null;
+		local dest = this.FreightSite(this.capital, roads, cargo, 1, []);
+		if (dest == null) return null;
+		local depot = this.FreightSite(this.capital, roads, cargo, 2, [dest.tile]);
+		if (depot == null) return null;
+		local industries = [];
+		foreach (industry, unused in AIIndustryList_CargoProducing(cargo)) {
+			local centre = AIIndustry.GetLocation(industry);
+			if (!AIMap.IsValidTile(centre)) continue;
+			local distance = AIMap.DistanceManhattan(centre, this.capital);
+			if (distance < 12 || distance > 96 || AIIndustry.GetLastMonthProduction(industry, cargo) <= 0) continue;
+			industries.append({id = industry, centre = centre, distance = distance});
+		}
+		industries.sort(function(a,b) {
+			if (a.distance != b.distance) return a.distance - b.distance;
+			return a.id == b.id ? 0 : (a.id < b.id ? -1 : 1);
+		});
+		local attempts = 0;
+		foreach (candidate in industries) {
+			if (++attempts > 24 || !this.CurrentIdentity()) break;
+			if (!AIIndustry.IsValidIndustry(candidate.id) || AIIndustry.GetLocation(candidate.id) != candidate.centre) continue;
+			local source = this.FreightSite(candidate.centre, roads, cargo, 0, [dest.tile, depot.tile]);
+			if (source == null || AIMap.DistanceManhattan(source.tile, dest.tile) < 8) continue;
+			return { faction = this.faction, capital = this.capital, industry = candidate.id,
+				industry_tile = candidate.centre, cargo = cargo,
+				source = source, receiver = dest, depot = depot,
+				source_built = false, receiver_built = false, depot_built = false,
+				vehicle = -1, purchase_pending = false, complete = false };
+		}
+		return null;
+	}
+
+	function FreightFacilityValid(site, depot) {
+		if (!AIMap.IsValidTile(site.tile) ||
+				AITile.GetOwner(site.tile) != AICompany.ResolveCompanyID(AICompany.COMPANY_SELF)) return false;
+		if (depot) return AIRoad.IsRoadDepotTile(site.tile) && AIRoad.GetRoadDepotFrontTile(site.tile) == site.front;
+		if (!AIRoad.IsRoadStationTile(site.tile) || AIRoad.GetRoadStationFrontTile(site.tile) != site.front) return false;
+		local station = AIStation.GetStationID(site.tile);
+		return AIStation.IsValidStation(station) && AIStation.HasStationType(station, AIStation.STATION_TRUCK_STOP);
+	}
+
+	function FreightCanBuild(f, site) {
+		return this.FreightEligible(f) && AICompany.GetBankBalance(AICompany.COMPANY_SELF) >= 20000 &&
+			this.IsRoad(site.front) && AICompany.CanBuildFactionRoadAt(site.front) &&
+			AICompany.CanBuildFactionRoadAt(site.tile);
+	}
+
+	function EnsureFreightFacility(f, slot, depot) {
+		local site = f[slot];
+		local built_key = slot + "_built";
+		if (!this.FreightEligible(f)) return false;
+		if (!this.FreightFacilityValid(site, depot)) {
+			/* Do not replace a previously completed or demolished facility. */
+			if (f[built_key] || !this.FreightCanBuild(f, site) || !this.Candidate(site.tile) || this.IsRoad(site.tile)) return false;
+			local built = depot ? AIRoad.BuildRoadDepot(site.tile, site.front) :
+				AIRoad.BuildRoadStation(site.tile, site.front, AIRoad.ROADVEHTYPE_TRUCK, AIStation.STATION_NEW);
+			if (!built || !this.FreightFacilityValid(site, depot)) return false;
+		}
+		f[built_key] = true;
+		if (!this.Connected(site.front, site.tile)) {
+			if (!this.FreightCanBuild(f, site)) return false;
+			AIRoad.BuildRoad(site.front, site.tile);
+		}
+		return this.Connected(site.front, site.tile);
+	}
+
+	function FreightVehicleMatches(f, vehicle) {
+		return AIVehicle.IsValidVehicle(vehicle) && AIVehicle.GetVehicleType(vehicle) == AIVehicle.VT_ROAD &&
+			AIVehicle.GetCapacity(vehicle, f.cargo) > 0;
+	}
+
+	function PilotFreight(root) {
+		if (this.freight != null && this.freight.complete) return;
+		if (this.GetTick() < this.freight_next_tick) return;
+		this.freight_next_tick = this.GetTick() + 1000;
+		if (!this.CurrentIdentity()) return;
+		local engine = this.FindCoalEngine();
+		if (this.freight == null) {
+			if (engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
+			this.freight = this.ChooseFreight(root, engine);
+			if (this.freight == null) { AILog.Info("Freight pilot: no suitable connected coal corridor or capital sites."); return; }
+			AILog.Info("Freight pilot: selected a coal source and capital warehouse site.");
+		}
+		local f = this.freight;
+		/* Retain existing assets if the company/capital changes or the source
+		 * disappears. Do not create another pilot or reassign its warehouse. */
+		if (!this.FreightEligible(f)) { AILog.Info("Freight pilot: source or faction identity changed; assets retained."); return; }
+		if (engine != null && AIEngine.GetCargoType(engine) != f.cargo) engine = null;
+		if (!AIVehicle.IsValidVehicle(f.vehicle) && !f.purchase_pending &&
+				(engine == null || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000)) return;
+		local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRUCK_STOP);
+		if (AITile.GetCargoProduction(f.source.tile, f.cargo, 1, 1, radius) <= 0) return;
+		if (AITile.GetCargoAcceptance(f.receiver.tile, f.cargo, 1, 1, radius) >= 8) return;
+		if (!this.EnsureFreightFacility(f, "source", false) ||
+				!this.EnsureFreightFacility(f, "receiver", false) ||
+				!this.EnsureFreightFacility(f, "depot", true)) { AILog.Info("Freight pilot: facilities blocked or deferred."); return; }
+		local source = AIStation.GetStationID(f.source.tile);
+		local receiver = AIStation.GetStationID(f.receiver.tile);
+		if (source == receiver || !AIStation.IsValidStation(source) || !AIStation.IsValidStation(receiver)) return;
+		if (AIStation.GetWarehouseFactionID(source) != 0) return;
+		local roads = this.RoadComponent(f.depot.front, null, 0, 8000);
+		if (!(f.source.front in roads) || !(f.receiver.front in roads) ||
+				!this.FreightEligible(f) || !this.FreightFacilityValid(f.source, false) ||
+				!this.FreightFacilityValid(f.receiver, false) || !this.FreightFacilityValid(f.depot, true) ||
+				!this.Connected(f.source.front, f.source.tile) || !this.Connected(f.receiver.front, f.receiver.tile) ||
+				!this.Connected(f.depot.front, f.depot.tile)) return;
+		if (AIStation.GetStationID(f.source.tile) != source || AIStation.GetStationID(f.receiver.tile) != receiver) return;
+		local recipient = AIStation.GetWarehouseFactionID(receiver);
+		if (recipient != 0 && recipient != f.faction) return;
+		if (recipient == 0 && !AIStation.DesignateFactionWarehouse(receiver)) return;
+		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
+				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) { AILog.Warning("Freight pilot: receiver does not accept strategic coal."); return; }
+		if (!AIVehicle.IsValidVehicle(f.vehicle)) {
+			if (f.vehicle != -1 && !f.purchase_pending) return;
+			if (f.purchase_pending) {
+				/* Save during a yielding purchase: recover exactly one matching
+				 * unordered vehicle in the dedicated depot, otherwise defer. */
+				local recovered = null;
+				foreach (vehicle, unused in AIVehicleList()) {
+					if (!this.FreightVehicleMatches(f, vehicle) || !AIVehicle.IsStoppedInDepot(vehicle) ||
+							AIVehicle.GetLocation(vehicle) != f.depot.tile || AIOrder.GetOrderCount(vehicle) != 0) continue;
+					if (recovered != null) return;
+					recovered = vehicle;
+				}
+				if (recovered == null) { AILog.Warning("Freight pilot: pending truck purchase could not be recovered."); return; }
+				f.vehicle = recovered;
+				f.purchase_pending = false;
+			} else {
+				if (!this.FreightEligible(f) || engine == null ||
+						AICompany.GetBankBalance(AICompany.COMPANY_SELF) < AIEngine.GetPrice(engine) + 20000) return;
+				f.purchase_pending = true;
+				local vehicle = AIVehicle.BuildVehicle(f.depot.tile, engine);
+				f.vehicle = AIVehicle.IsValidVehicle(vehicle) ? vehicle : -1;
+				f.purchase_pending = false;
+			}
+		}
+		if (!this.FreightEligible(f) || !this.FreightVehicleMatches(f, f.vehicle)) return;
+		local count = AIOrder.GetOrderCount(f.vehicle);
+		local mask = AIOrder.OF_LOAD_FLAGS | AIOrder.OF_UNLOAD_FLAGS;
+		if (count < 0 || count > 2) return;
+		if (count >= 1 && (AIStation.GetStationID(AIOrder.GetOrderDestination(f.vehicle, 0)) != source ||
+				(AIOrder.GetOrderFlags(f.vehicle, 0) & mask) != AIOrder.OF_NONE)) return;
+		if (count == 2 && (AIStation.GetStationID(AIOrder.GetOrderDestination(f.vehicle, 1)) != receiver ||
+				(AIOrder.GetOrderFlags(f.vehicle, 1) & mask) != AIOrder.OF_NO_LOAD)) return;
+		if (count == 0 && !AIOrder.AppendOrder(f.vehicle, f.source.tile, AIOrder.OF_NONE)) return;
+		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
+				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo)) return;
+		if (AIOrder.GetOrderCount(f.vehicle) == 1 && !AIOrder.AppendOrder(f.vehicle, f.receiver.tile, AIOrder.OF_NO_LOAD)) return;
+		if (!this.FreightEligible(f) || AIStation.GetWarehouseFactionID(receiver) != f.faction ||
+				!AIStation.WarehouseAcceptsCargo(receiver, f.cargo) || AIOrder.GetOrderCount(f.vehicle) != 2) return;
+		if (AIVehicle.IsStoppedInDepot(f.vehicle) && !AIVehicle.StartStopVehicle(f.vehicle)) return;
+		local state = AIVehicle.GetState(f.vehicle);
+		if (state == AIVehicle.VS_STOPPED || state == AIVehicle.VS_CRASHED || state == AIVehicle.VS_INVALID) return;
+		f.complete = true;
+		AILog.Info("Freight pilot launched: coal to faction warehouse.");
+	}
+
 	function Start() {
 		if (this.anchors == null) this.anchors = {};
 		if (this.retained_services == null) this.retained_services = [];
@@ -436,6 +658,7 @@ class FrontlineRoadNetworkAI extends AIController {
 				this.blocked = {};
 			}
 			this.PilotService(root);
+			this.PilotFreight(root);
 			if (AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) {
 				AILog.Info("Road network: budget reserve reached.");
 				this.Sleep(1000);
