@@ -3273,6 +3273,9 @@ static SaveLoadResult DoLoad(std::shared_ptr<LoadFilter> reader, bool load_check
 			const Town *capital = Town::GetIfValid(TownID(record.capital));
 			if (capital == nullptr || capital->political_faction != id) SlErrorCorrupt("Invalid faction capital");
 		}
+		for (const Station *station : Station::Iterate()) {
+			if (!frontline::_faction_catalog.Contains(station->warehouse_faction) || station->warehouse_resource > frontline::RESOURCE_COUNT) SlErrorCorrupt("Invalid strategic warehouse designation");
+		}
 		SlFixPointers();
 	}
 

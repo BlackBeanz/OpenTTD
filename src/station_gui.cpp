@@ -38,6 +38,7 @@
 #include "linkgraph/linkgraph.h"
 #include "zoom_func.h"
 #include "station_cmd.h"
+#include "network/network.h"
 
 #include "widgets/station_widget.h"
 #include "widgets/misc_widget.h"
@@ -838,6 +839,39 @@ void ShowCompanyStations(CompanyID company)
 	AllocateWindowDescFront<CompanyStationsWindow>(_company_stations_desc, company);
 }
 
+static DropDownList GetWarehouseFactionList()
+{
+	DropDownList list;
+	list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_WAREHOUSE_NONE, 0));
+	for (const auto &[id, record] : frontline::_faction_catalog.Records()) {
+		list.push_back(MakeDropDownListStringItem(GetString(STR_FRONTLINE_WAREHOUSE_FACTION, record.name), static_cast<int>(id)));
+	}
+	return list;
+}
+
+static constexpr StringID _warehouse_resource_names[] = {
+	STR_FRONTLINE_RESOURCE_FOOD, STR_FRONTLINE_RESOURCE_FUEL, STR_FRONTLINE_RESOURCE_STEEL,
+	STR_FRONTLINE_RESOURCE_COAL, STR_FRONTLINE_RESOURCE_CONSTRUCTION,
+	STR_FRONTLINE_RESOURCE_INDUSTRIAL, STR_FRONTLINE_RESOURCE_EQUIPMENT,
+};
+static_assert(std::size(_warehouse_resource_names) == frontline::RESOURCE_COUNT);
+
+static DropDownList GetWarehouseResourceList()
+{
+	DropDownList list;
+	list.push_back(MakeDropDownListStringItem(STR_FRONTLINE_WAREHOUSE_ALL, frontline::RESOURCE_COUNT));
+	for (uint8_t i = 0; i < frontline::RESOURCE_COUNT; ++i) {
+		list.push_back(MakeDropDownListStringItem(_warehouse_resource_names[i], i));
+	}
+	return list;
+}
+
+static bool CanEditWarehouse(const Station *st)
+{
+	return !_networking && st->HasWarehouseFreightAccess() &&
+		(_game_mode == GameMode::Editor || (_game_mode == GameMode::Normal && Company::IsValidID(_local_company) && st->owner == _local_company));
+}
+
 static constexpr std::initializer_list<NWidgetPart> _nested_station_view_widgets = {
 	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_CLOSEBOX, Colours::Grey),
@@ -861,6 +895,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_station_view_widgets
 		NWidget(NWID_VSCROLLBAR, Colours::Grey, WID_SV_SCROLLBAR),
 	EndContainer(),
 	NWidget(WWT_PANEL, Colours::Grey, WID_SV_ACCEPT_RATING_LIST), SetMinimalSize(249, 23), SetResize(1, 0), EndContainer(),
+	NWidget(WWT_DROPDOWN, Colours::Grey, WID_SV_WAREHOUSE), SetFill(1, 0), SetResize(1, 0), SetToolTip(STR_FRONTLINE_WAREHOUSE_TOOLTIP),
+	NWidget(WWT_DROPDOWN, Colours::Grey, WID_SV_WAREHOUSE_RESOURCE), SetFill(1, 0), SetResize(1, 0), SetToolTip(STR_FRONTLINE_WAREHOUSE_RESOURCE_TOOLTIP),
 	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_ACCEPTS_RATINGS), SetMinimalSize(46, 12), SetResize(1, 0), SetFill(1, 1),
 				SetStringTip(STR_STATION_VIEW_RATINGS_BUTTON, STR_STATION_VIEW_RATINGS_TOOLTIP),
@@ -1447,6 +1483,22 @@ struct StationViewWindow : public Window {
 				size.height = 4 * resize.height + padding.height;
 				break;
 
+			case WID_SV_WAREHOUSE: {
+				Dimension d = GetDropDownListDimension(GetWarehouseFactionList());
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+
+			case WID_SV_WAREHOUSE_RESOURCE: {
+				Dimension d = GetDropDownListDimension(GetWarehouseResourceList());
+				d.width += padding.width;
+				d.height += padding.height;
+				size = maxdim(size, d);
+				break;
+			}
+
 			case WID_SV_ACCEPT_RATING_LIST:
 				size.height = ((this->GetWidget<NWidgetCore>(WID_SV_ACCEPTS_RATINGS)->GetString() == STR_STATION_VIEW_RATINGS_BUTTON) ? this->accepts_lines : this->rating_lines) * GetCharacterHeight(FontSize::Normal) + padding.height;
 				break;
@@ -1463,6 +1515,8 @@ struct StationViewWindow : public Window {
 
 		/* disable some buttons */
 		this->SetWidgetDisabledState(WID_SV_RENAME,   st->owner != _local_company);
+		this->SetWidgetDisabledState(WID_SV_WAREHOUSE, !CanEditWarehouse(st));
+		this->SetWidgetDisabledState(WID_SV_WAREHOUSE_RESOURCE, !CanEditWarehouse(st) || st->warehouse_faction == frontline::FactionID::Neutral);
 		this->SetWidgetDisabledState(WID_SV_TRAINS,   !st->facilities.Test(StationFacility::Train));
 		this->SetWidgetDisabledState(WID_SV_ROADVEHS, !st->facilities.Test(StationFacility::TruckStop) && !st->facilities.Test(StationFacility::BusStop));
 		this->SetWidgetDisabledState(WID_SV_SHIPS,    !st->facilities.Test(StationFacility::Dock));
@@ -1515,6 +1569,15 @@ struct StationViewWindow : public Window {
 
 	std::string GetWidgetString(WidgetID widget, StringID stringid) const override
 	{
+		if (widget == WID_SV_WAREHOUSE) {
+			const Station *st = Station::Get(this->window_number);
+			const auto *record = frontline::_faction_catalog.Find(st->warehouse_faction);
+			return record == nullptr ? GetString(STR_FRONTLINE_WAREHOUSE_NONE) : GetString(STR_FRONTLINE_WAREHOUSE_FACTION, record->name);
+		}
+		if (widget == WID_SV_WAREHOUSE_RESOURCE) {
+			const Station *st = Station::Get(this->window_number);
+			return GetString(st->warehouse_resource < frontline::RESOURCE_COUNT ? _warehouse_resource_names[st->warehouse_resource] : STR_FRONTLINE_WAREHOUSE_ALL);
+		}
 		if (widget == WID_SV_CAPTION) {
 			const Station *st = Station::Get(this->window_number);
 			return GetString(STR_STATION_VIEW_CAPTION, st->index, st->facilities);
@@ -1994,6 +2057,18 @@ struct StationViewWindow : public Window {
 		Window *w = FindWindowByClass(WindowClass::QueryString);
 
 		switch (widget) {
+			case WID_SV_WAREHOUSE:
+			case WID_SV_WAREHOUSE_RESOURCE: {
+				const Station *st = Station::Get(this->window_number);
+				if (!CanEditWarehouse(st)) return;
+				if (widget == WID_SV_WAREHOUSE) {
+					ShowDropDownList(this, GetWarehouseFactionList(), static_cast<int>(st->warehouse_faction), widget);
+				} else if (st->warehouse_faction != frontline::FactionID::Neutral) {
+					ShowDropDownList(this, GetWarehouseResourceList(), st->warehouse_resource, widget);
+				}
+				break;
+			}
+
 			case WID_SV_WAITING:
 				this->HandleCargoWaitingClick(this->vscroll->GetScrolledRowFromWidget(pt.y, this, WID_SV_WAITING, WidgetDimensions::scaled.framerect.top) - this->vscroll->GetPosition());
 				break;
@@ -2168,6 +2243,21 @@ struct StationViewWindow : public Window {
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_SV_WAREHOUSE || widget == WID_SV_WAREHOUSE_RESOURCE) {
+			const Station *st = Station::Get(this->window_number);
+			if (!CanEditWarehouse(st) || index < 0) return;
+			auto faction = st->warehouse_faction;
+			auto resource = st->warehouse_resource;
+			if (widget == WID_SV_WAREHOUSE) {
+				if (index > frontline::FactionCatalog::MAX_FACTIONS) return;
+				faction = static_cast<frontline::FactionID>(index);
+			} else {
+				if (faction == frontline::FactionID::Neutral || index > frontline::RESOURCE_COUNT) return;
+				resource = static_cast<uint8_t>(index);
+			}
+			Command<Commands::SetStationWarehouse>::Post(STR_FRONTLINE_WAREHOUSE_ERROR, st->index, static_cast<uint16_t>(faction), resource);
+			return;
+		}
 		if (widget == WID_SV_SORT_BY) {
 			this->SelectSortBy(index);
 		} else {

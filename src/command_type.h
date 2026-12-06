@@ -387,6 +387,7 @@ enum class Commands : uint8_t {
 	SetFactionColour, ///< Set political display colour.
 	SetFactionCapital, ///< Set or clear the capital of a faction.
 	SetFactionStockpile, ///< Set an initial strategic resource balance in the editor.
+	SetStationWarehouse, ///< Designate a freight station as a faction warehouse.
 
 	End, ///< @important Must ALWAYS be on the end of this list!! (period)
 };

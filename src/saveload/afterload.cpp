@@ -3344,6 +3344,10 @@ bool AfterLoadGame()
 	/* Station acceptance is some kind of cache */
 	if (IsSavegameVersionBefore(SaveLoadVersion::TownAcceptance)) {
 		for (Station *st : Station::Iterate()) UpdateStationAcceptance(st, false);
+	} else {
+		for (Station *st : Station::Iterate()) {
+			if (st->warehouse_faction != frontline::FactionID::Neutral) UpdateStationAcceptance(st, false);
+		}
 	}
 
 	if (IsSavegameVersionBefore(SaveLoadVersion::SavegameId)) {

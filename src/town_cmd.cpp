@@ -3372,6 +3372,7 @@ CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const st
 	if (flags.Test(DoCommandFlag::Execute)) {
 		catalog.Rename(id, name);
 		InvalidateWindowClassesData(WindowClass::TownView);
+		SetWindowClassesDirty(WindowClass::StationView);
 		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
 	}
 	return CommandCost();
@@ -3385,6 +3386,9 @@ CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
 	auto id = static_cast<frontline::FactionID>(faction_id);
 	const auto *record = catalog.Find(id);
 	if (record == nullptr || !frontline::EmptyStockpile(record->stockpile)) return CMD_ERROR;
+	for (const Station *station : Station::Iterate()) {
+		if (station->warehouse_faction == id) return CMD_ERROR;
+	}
 	for (const Town *town : Town::Iterate()) {
 		if (town->political_faction == id) return CMD_ERROR;
 	}
