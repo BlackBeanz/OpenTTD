@@ -432,6 +432,7 @@ static const SaveLoad _faction_desc[] = {
 	SaveLoad::String("name", SLE_OBJECT_ADDRESS(frontline::FactionRecord, name)),
 	SaveLoad::Variable<VarFileType::U8>("colour", SLE_OBJECT_ADDRESS(frontline::FactionRecord, colour), SaveLoadVersion::FrontlineFactionIdentity),
 	SaveLoad::Variable<VarFileType::U16>("capital", SLE_OBJECT_ADDRESS(frontline::FactionRecord, capital), SaveLoadVersion::FrontlineFactionIdentity),
+	SaveLoad::Array<VarFileType::U32, frontline::RESOURCE_COUNT>("stockpile", SLE_OBJECT_ADDRESS(frontline::FactionRecord, stockpile), SaveLoadVersion::FrontlineStockpiles),
 };
 
 struct FCTNChunkHandler : ChunkHandler {
@@ -465,6 +466,7 @@ struct FCTNChunkHandler : ChunkHandler {
 				if (!catalog.SetColour(id, record.colour)) SlErrorCorrupt("Invalid faction colour");
 				catalog.SetCapital(id, record.capital);
 			}
+			if (!IsSavegameVersionBefore(SaveLoadVersion::FrontlineStockpiles) && !catalog.RestoreStockpile(id, record.stockpile)) SlErrorCorrupt("Invalid faction stockpile");
 		}
 		catalog.MarkLoaded();
 	}
