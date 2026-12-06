@@ -539,26 +539,106 @@ class FrontlineRoadNetworkAI extends AIController {
 		foreach (candidate in industries) {
 			if (++attempts > 24 || !this.CurrentIdentity()) break;
 			if (!AIIndustry.IsValidIndustry(candidate.id) || AIIndustry.GetLocation(candidate.id) != candidate.centre) continue;
-			local source = this.FreightSite(candidate.centre, roads, cargo, 0, [dest.tile, depot.tile]);
-			if (source == null && spur_attempts < 4) {
-				local nearest = this.NearestFreightRoad(candidate.centre, roads, 44);
-				if (nearest != null) {
-					spur_attempts++;
-					source = this.FreightSite(candidate.centre, roads, cargo, 0, [dest.tile, depot.tile], nearest);
-					if (source != null) {
-						local banned = this.FreightReservedEdges([source.tile, dest.tile, depot.tile]);
-						local path = this.FindPath(nearest, source.front, banned);
-						if (path == null || path.len() < 2 || path.len() > 49) source = null;
-					}
-				}
+			if (++spur_attempts > 4) break;
+			local source = this.FindFreightApproach(candidate.centre, roads, cargo, dest, depot);
+			if (source == null) {
+				AILog.Info("Freight pilot: no usable pickup approach for " + AIIndustry.GetName(candidate.id) + ".");
+				continue;
 			}
-			if (source == null || AIMap.DistanceManhattan(source.tile, dest.tile) < 8) continue;
 			return { faction = this.faction, capital = this.capital, industry = candidate.id,
 				industry_tile = candidate.centre, cargo = cargo, cargo_label = AICargo.GetCargoLabel(cargo),
-				source = source, receiver = dest, depot = depot,
+				source = {tile = source.tile, front = source.front, distance = source.distance}, receiver = dest, depot = depot,
 				source_built = false, receiver_built = false, depot_built = false,
 				vehicle = -1, purchase_pending = false, complete = false };
 		}
+		return null;
+	}
+
+	/* Search all eligible pickup bays against the capital's connected roads.
+	 * Multi-source breadth-first search avoids the old nearest-bay dead end.
+	 * No construction occurs until a route is selected. Bound radius, length
+	 * and work; only ordinary roads and flat clear terrain are candidates. */
+	function FindFreightApproach(centre, roads, cargo, dest, depot, fixed = null) {
+		local targets = {};
+		local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRUCK_STOP);
+		local reserved = {};
+		reserved[dest.tile] <- true;
+		reserved[depot.tile] <- true;
+		local bay_count = 0;
+		if (fixed != null) {
+			if (!AIMap.IsValidTile(fixed.front) || !this.Candidate(fixed.front)) return null;
+			reserved[fixed.tile] <- true;
+			targets[fixed.front] <- [fixed.tile];
+			bay_count = 1;
+		} else {
+			for (local dx = -16; dx <= 16; dx++) {
+				for (local dy = -16; dy <= 16; dy++) {
+					if (abs(dx) + abs(dy) > 16) continue;
+					local site = this.Offset(centre, dx, dy);
+					if (!AIMap.IsValidTile(site) || site in reserved || this.IsRoad(site) ||
+							!this.Candidate(site) || AIMap.DistanceManhattan(site, dest.tile) < 8 ||
+							AITile.GetCargoProduction(site, cargo, 1, 1, radius) <= 0) continue;
+					local has_front = false;
+					foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
+						local front = this.Offset(site, d[0], d[1]);
+						if (!AIMap.IsValidTile(front) || front in reserved || !this.Candidate(front) ||
+								!AICompany.CanBuildFactionRoadAt(front)) continue;
+						if (!(front in targets)) targets[front] <- [];
+						targets[front].append(site);
+						has_front = true;
+					}
+					if (has_front) bay_count++;
+				}
+			}
+		}
+		if (bay_count == 0) { AILog.Info("Freight approach: no permitted flat pickup bay with cargo catchment."); return null; }
+		local seeds = [];
+		foreach (tile, unused in roads) {
+			if (AIMap.DistanceManhattan(tile, centre) <= 76 && !(tile in reserved) && this.IsRoad(tile)) seeds.append(tile);
+		}
+		seeds.sort(function(a,b) { return a == b ? 0 : (a < b ? -1 : 1); });
+		if (seeds.len() == 0) { AILog.Info("Freight approach: no connected road within 76 tiles of industry."); return null; }
+		local queue = [];
+		local distance = {};
+		local parent = {};
+		foreach (tile in seeds) { queue.append(tile); distance[tile] <- 0; }
+		AILog.Info("Freight approach: " + bay_count + " pickup bays; " + seeds.len() + " connected road starts.");
+		local limit = 12000;
+		for (local i = 0; i < queue.len() && i < limit; i++) {
+			if (i % 200 == 0 && !this.CurrentIdentity()) return null;
+			local here = queue[i];
+			if (here in targets) {
+				local path = [here];
+				local p = here;
+				local used = {};
+				used[p] <- true;
+				while (p in parent) {
+					p = parent[p];
+					path.append(p);
+					used[p] <- true;
+				}
+				foreach (site in targets[here]) {
+					if (site in used) continue;
+					path.reverse();
+					AILog.Info("Freight approach: found pickup with " + (path.len() - 1) + " road edges.");
+					return {tile = site, front = here, distance = distance[here], spur_path = path};
+				}
+			}
+			if (distance[here] >= 80) continue;
+			foreach (d in [[1,0],[-1,0],[0,1],[0,-1]]) {
+				local next = this.Offset(here, d[0], d[1]);
+				if (!AIMap.IsValidTile(next) || next in distance || next in reserved ||
+						AIMap.DistanceManhattan(next, centre) > 76 || !this.Candidate(next)) continue;
+				if (!(this.IsRoad(here) && this.IsRoad(next) && this.Connected(here,next)) &&
+						(!AICompany.CanBuildFactionRoadAt(here) || !AICompany.CanBuildFactionRoadAt(next))) continue;
+				if (queue.len() >= limit) continue;
+				distance[next] <- distance[here] + 1;
+				parent[next] <- here;
+				queue.append(next);
+			}
+			if (i % 200 == 199) this.Sleep(1);
+		}
+		AILog.Info("Freight approach: " + queue.len() + " tiles searched; no valid pickup corridor within limits.");
 		return null;
 	}
 
@@ -592,13 +672,14 @@ class FrontlineRoadNetworkAI extends AIController {
 		local roads = this.RoadComponent(this.anchors[root], null, 0, 8000);
 		if (!this.FreightEligible(f)) return false;
 		if (f.source.front in roads) return true;
-		local start = this.NearestFreightRoad(f.source.front, roads, 32);
-		if (start == null) { AILog.Info("Freight pilot: mine road spur exceeds 32 tiles."); return false; }
 		local banned = this.FreightReservedEdges([f.source.tile, f.receiver.tile, f.depot.tile]);
+		local approach = this.FindFreightApproach(f.industry_tile, roads, f.cargo, f.receiver, f.depot, f.source);
+		if (approach == null) return false;
+		local start = approach.spur_path[0];
 		for (local attempt = 0; attempt < 2; attempt++) {
 			if (!this.FreightEligible(f)) return false;
-			local path = this.FindPath(start, f.source.front, banned);
-			if (path == null || path.len() > 49) { AILog.Info("Freight pilot: no feasible short mine road spur."); return false; }
+			local path = attempt == 0 ? approach.spur_path : this.FindPath(start, f.source.front, banned);
+			if (path == null || path.len() > 81) { AILog.Info("Freight pilot: no feasible industry road spur."); return false; }
 			local success = true;
 			for (local i = 1; i < path.len(); i++) {
 				if (!this.FreightEligible(f) || AICompany.GetBankBalance(AICompany.COMPANY_SELF) < 20000) return false;
@@ -795,7 +876,7 @@ class FrontlineRoadNetworkAI extends AIController {
 		if (this.retained_services == null) this.retained_services = [];
 		if (this.freight_routes == null) this.freight_routes = [];
 		this.blocked = {};
-		AILog.Info("Frontline Road Network AI v7: multi-route strategic freight.");
+		AILog.Info("Frontline Road Network AI v8: multi-approach industrial freight.");
 		while (true) {
 			local faction = AICompany.GetFactionID(AICompany.COMPANY_SELF);
 			local capital = AICompany.GetFactionCapital(AICompany.COMPANY_SELF);
