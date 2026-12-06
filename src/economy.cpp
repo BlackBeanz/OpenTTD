@@ -2000,6 +2000,7 @@ static void AdvanceFrontlineResourceMonth()
 		frontline::_faction_catalog.AdvanceResourceMonth(id, populations[id], available);
 	}
 	frontline::_faction_catalog.AdvanceFrontMonth();
+	AdvanceFrontlineTownTransitions();
 	SetWindowDirty(WindowClass::TownDirectory, 0);
 }
 

@@ -3468,6 +3468,51 @@ CommandCost CmdSetFactionCapital(DoCommandFlags flags, uint16_t faction_id, Town
 	return CommandCost();
 }
 
+/** Shared affiliation update for scenario administration and monthly campaign transitions. */
+static void ChangeTownPoliticalFaction(Town *town, frontline::FactionID faction)
+{
+	if (town->political_faction == faction) return;
+	frontline::_faction_catalog.ClearCapitalForTown(town->index.base());
+	town->political_faction = faction;
+	InvalidateWindowData(WindowClass::TownView, town->index);
+	InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	SetWindowDirty(WindowClass::SmallMap, 0);
+	SetWindowClassesDirty(WindowClass::Company);
+}
+
+/** Fictional campaign ownership transition. No changes to assets, population or buildings. */
+void AdvanceFrontlineTownTransitions()
+{
+	if (_game_mode != GameMode::Normal) return;
+	auto &catalog = frontline::_faction_catalog;
+	for (const auto &[id, record] : catalog.Records()) {
+		if (record.front_transition_progress < frontline::FRONT_TRANSITION_MONTHS) continue;
+		const auto *other = catalog.Find(record.front_partner);
+		if (other == nullptr) continue;
+
+		/* A deterministic nearest eligible town pair; protect capitals.
+		 * The same radius used for map influence bounds the abstract transition. */
+		Town *target = nullptr;
+		uint best_distance = frontline::TERRITORY_RADIUS + 1;
+		for (Town *candidate : Town::Iterate()) {
+			if (candidate->political_faction != record.front_partner || candidate->index.base() == other->capital) continue;
+			for (const Town *source : Town::Iterate()) {
+				if (source->political_faction != id) continue;
+				const uint distance = DistanceManhattan(source->xy, candidate->xy);
+				if (distance > frontline::TERRITORY_RADIUS) continue;
+				if (target == nullptr || distance < best_distance || (distance == best_distance && candidate->index < target->index)) {
+					target = candidate;
+					best_distance = distance;
+				}
+			}
+		}
+		if (target == nullptr) continue;
+		ChangeTownPoliticalFaction(target, id);
+		catalog.ResetFrontTransitionProgress(id);
+		AddTileNewsItem(GetEncodedString(STR_FRONTLINE_TOWN_TRANSITION_NEWS, target->index, record.name), NewsType::General, target->xy);
+	}
+}
+
 /**
  * Set a town's political affiliation in the offline scenario editor.
  * @param flags Type of operation.
@@ -3485,10 +3530,7 @@ CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t fac
 	if (!frontline::_faction_catalog.Contains(faction)) return CMD_ERROR;
 
 	if (flags.Test(DoCommandFlag::Execute)) {
-		if (t->political_faction != faction) frontline::_faction_catalog.ClearCapitalForTown(town_id.base());
-		t->political_faction = faction;
-		InvalidateWindowData(WindowClass::TownView, town_id);
-		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+		ChangeTownPoliticalFaction(t, faction);
 	}
 	return CommandCost();
 }

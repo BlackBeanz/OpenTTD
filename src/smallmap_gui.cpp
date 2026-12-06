@@ -152,6 +152,7 @@ static uint _industry_to_list_pos[NUM_INDUSTRYTYPES];
 static uint16_t _industry_to_name_string_width[NUM_INDUSTRYTYPES];
 /** Show heightmap in industry and owner mode of smallmap window. */
 static bool _smallmap_show_heightmap = false;
+static bool _smallmap_political_overlay = true; ///< Client-local display option.
 /** Highlight a specific industry type */
 static IndustryType _smallmap_industry_highlight = IT_INVALID;
 /** State of highlight blinking */
@@ -657,22 +658,28 @@ static PixelColour GetPoliticalColour(frontline::FactionID id)
 }
 
 /** Sample the centre tile of a minimap pixel group, with a one-sample border. */
-static uint32_t GetPoliticalPixels(TileIndex tile, uint step)
+static uint32_t GetPoliticalPixels(TileIndex tile, uint step, bool overlay = false, uint32_t base = 0)
 {
 	if (GetTileType(tile) == TileType::Void) return MKCOLOUR_XXXX(PC_BLACK);
 	if (!IsPoliticalLand(tile)) return MKCOLOUR_XXXX(PC_WATER);
 	const auto faction = GetPoliticalFactionAt(tile);
+	/* Keep the central pair of infrastructure/terrain pixels, tint the outer pair.
+	 * This approximates 50% transparency in both indexed and RGB blitters. */
+	const auto paint = [overlay, base](PixelColour colour) {
+		return overlay ? ((base & MKCOLOUR_FFFF & ~MKCOLOUR_F00F) | MKCOLOUR_X00X(colour)) : MKCOLOUR_XXXX(colour);
+	};
 	const uint x = TileX(tile);
 	const uint y = TileY(tile);
 	if (x + step < Map::MaxX()) {
 		const auto other = TileXY(x + step, y);
-		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return MKCOLOUR_XXXX(PC_BLACK);
+		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return paint(PC_BLACK);
 	}
 	if (y + step < Map::MaxY()) {
 		const auto other = TileXY(x, y + step);
-		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return MKCOLOUR_XXXX(PC_BLACK);
+		if (IsPoliticalLand(other) && frontline::IsPoliticalBorder(faction, GetPoliticalFactionAt(other))) return paint(PC_BLACK);
 	}
-	return MKCOLOUR_XXXX(GetPoliticalColour(faction));
+	if (overlay && faction == frontline::FactionID::Neutral) return base;
+	return paint(GetPoliticalColour(faction));
 }
 
 /** Vehicle colours in #SmallMapType::Vehicles mode. Indexed by #VehicleType. */
@@ -1391,6 +1398,8 @@ protected:
 		this->GetWidget<NWidgetCore>(WID_SM_DISABLE_ALL)->SetStringTip(STR_SMALLMAP_DISABLE_ALL, disable_all_tooltip);
 		this->GetWidget<NWidgetStacked>(WID_SM_SHOW_IND_NAMES_SEL)->SetDisplayedPlane(industry_names_select_plane);
 		this->GetWidget<NWidgetStacked>(WID_SM_SELECT_BUTTONS)->SetDisplayedPlane(select_buttons_plane);
+		this->SetWidgetDisabledState(WID_SM_POLITICAL_OVERLAY, this->map_type != SmallMapType::Political);
+		this->SetWidgetLoweredState(WID_SM_POLITICAL_OVERLAY, this->map_type == SmallMapType::Political && _smallmap_political_overlay);
 	}
 
 	/**
@@ -1400,7 +1409,7 @@ protected:
 	 */
 	uint32_t GetTileColours(const TileArea &ta) const
 	{
-		if (this->map_type == SmallMapType::Political) return GetPoliticalPixels(ta.GetCentreTile(), this->zoom);
+		if (this->map_type == SmallMapType::Political && !_smallmap_political_overlay) return GetPoliticalPixels(ta.GetCentreTile(), this->zoom);
 		int importance = 0;
 		TileIndex tile = INVALID_TILE; // Position of the most important tile.
 		TileType et = TileType::Void;         // Effective tile type at that position.
@@ -1471,7 +1480,14 @@ protected:
 			case SmallMapType::Owners:
 				return GetSmallMapOwnerPixels(tile, et, IncludeHeightmap::IfEnabled);
 
-			case SmallMapType::Political: NOT_REACHED(); // Handled before tile-type scanning.
+			case SmallMapType::Political: {
+				/* Use the same most-important feature selection as the routes map.
+				 * Keep contour shading on otherwise empty land. */
+				const TileIndex centre = ta.GetCentreTile();
+				const uint32_t base = et == TileType::Clear || et == TileType::Trees ?
+					GetSmallMapContoursPixels(tile, et) : GetSmallMapRoutesPixels(tile, et);
+				return GetPoliticalPixels(centre, this->zoom, true, base);
+			}
 
 			default: NOT_REACHED();
 		}
@@ -1922,6 +1938,13 @@ public:
 				break;
 			}
 
+			case WID_SM_POLITICAL_OVERLAY:
+				if (this->map_type != SmallMapType::Political) break;
+				_smallmap_political_overlay = !_smallmap_political_overlay;
+				this->SetWidgetLoweredState(WID_SM_POLITICAL_OVERLAY, _smallmap_political_overlay);
+				this->SetDirty();
+				break;
+
 			case WID_SM_SHOW_HEIGHT: // Enable/disable showing of heightmap.
 				_smallmap_show_heightmap = !_smallmap_show_heightmap;
 				this->SetWidgetLoweredState(WID_SM_SHOW_HEIGHT, _smallmap_show_heightmap);
@@ -2249,6 +2272,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_smallmap_widgets = {
 			NWidget(WWT_PANEL, Colours::Brown), SetFill(1, 0), SetResize(1, 0),
 			EndContainer(),
 		EndContainer(),
+		NWidget(WWT_TEXTBTN, Colours::Brown, WID_SM_POLITICAL_OVERLAY), SetStringTip(STR_FRONTLINE_MAP_OVERLAY, STR_FRONTLINE_MAP_OVERLAY_TOOLTIP),
 		NWidget(WWT_RESIZEBOX, Colours::Brown),
 	EndContainer(),
 };

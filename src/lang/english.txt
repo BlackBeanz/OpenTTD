@@ -843,6 +843,8 @@ STR_FRONTLINE_MAP_BORDER                                        :{TINY_FONT}{BLA
 STR_FRONTLINE_MAP_CAPITAL                                       :{TINY_FONT}{BLACK}Capital
 STR_FRONTLINE_MAP_FACTION                                       :{TINY_FONT}{BLACK}{RAW_STRING}
 STR_FRONTLINE_MAP_TOOLTIP                                       :{BLACK}Show political territories and capitals
+STR_FRONTLINE_MAP_OVERLAY                                       :Overlay
+STR_FRONTLINE_MAP_OVERLAY_TOOLTIP                               :{BLACK}Toggle political colour overlay on terrain and transport routes; unclaimed land retains its base colours
 STR_SMALLMAP_LEGENDA_TOWNS                                      :{TINY_FONT}{BLACK}Towns
 STR_SMALLMAP_LEGENDA_INDUSTRIES                                 :{TINY_FONT}{BLACK}Industries
 STR_SMALLMAP_LEGENDA_DESERT                                     :{TINY_FONT}{BLACK}Desert
@@ -3853,6 +3855,9 @@ STR_FRONTLINE_FRONT_PENDING                                     :Pending
 STR_FRONTLINE_FRONT_SCORE                                       :{COMMA}/{COMMA}
 STR_FRONTLINE_FRONT_STATUS                                      :{BLACK}Last front supply: {RAW_STRING}; other side: {RAW_STRING}
 STR_FRONTLINE_FRONT_STATUS_NONE                                 :{BLACK}No active front
+STR_FRONTLINE_TRANSITION_NONE                                   :{BLACK}No campaign transition
+STR_FRONTLINE_TRANSITION_PROGRESS                               :{BLACK}Town transition progress: {COMMA}/{COMMA}; other side: {COMMA}
+STR_FRONTLINE_TOWN_TRANSITION_NEWS                              :{BIG_FONT}{BLACK}{TOWN} joins {RAW_STRING} after campaign transition
 STR_FRONTLINE_FRONT_ERROR                                       :Cannot configure campaign front; remove existing pairings first
 STR_FRONTLINE_COMPANY_NEUTRAL                                   :Faction: Neutral
 STR_FRONTLINE_COMPANY_FACTION                                   :Faction: {RAW_STRING}

@@ -52,6 +52,15 @@ constexpr FactionID TerritoryFromNearest(FactionID nearest, uint32_t distance)
 /** Compare political identity, not visual colour, at adjacent land samples. */
 constexpr bool IsPoliticalBorder(FactionID a, FactionID b) { return a != b; }
 
+/** Provisional fictional campaign progression: consecutive monthly supply advantage. */
+inline constexpr uint8_t FRONT_TRANSITION_MONTHS = 3;
+
+constexpr uint8_t NextFrontTransitionProgress(uint8_t previous, uint8_t own, uint8_t other)
+{
+	if (own != FRONT_MONTHLY_PACKAGES || other > 1) return 0;
+	return previous < FRONT_TRANSITION_MONTHS ? previous + 1 : FRONT_TRANSITION_MONTHS;
+}
+
 /** Stable palette index (matches OpenTTD's 16 company colours). */
 inline constexpr uint8_t FACTION_COLOUR_COUNT = 16;
 inline constexpr uint16_t NO_CAPITAL = 0xFFFF;
@@ -72,6 +81,7 @@ struct FactionRecord {
 	MonthlyResourceReport last_month{}; ///< Most recently completed economic cycle.
 	FactionID front_partner = FactionID::Neutral; ///< Reciprocal partner of an abstract campaign front.
 	uint8_t front_supply = FRONT_NOT_EVALUATED; ///< Packages funded in the last completed front month.
+	uint8_t front_transition_progress = 0; ///< Consecutive months meeting the transition condition.
 };
 
 /** Ordered persistent catalog; town objects remain the affiliation authority. */
@@ -224,13 +234,16 @@ public:
 			auto &b = this->records.at(a.front_partner);
 			b.front_partner = FactionID::Neutral;
 			b.front_supply = FRONT_NOT_EVALUATED;
+			b.front_transition_progress = 0;
 		} else {
 			auto &b = this->records.at(partner);
 			b.front_partner = id;
 			b.front_supply = FRONT_NOT_EVALUATED;
+			b.front_transition_progress = 0;
 		}
 		a.front_partner = partner;
 		a.front_supply = FRONT_NOT_EVALUATED;
+		a.front_transition_progress = 0;
 		return true;
 	}
 
@@ -245,16 +258,31 @@ public:
 		return true;
 	}
 
+	bool RestoreFrontTransitionProgress(FactionID id, uint8_t progress)
+	{
+		auto it = this->records.find(id);
+		if (it == this->records.end() || progress > FRONT_TRANSITION_MONTHS) return false;
+		it->second.front_transition_progress = progress;
+		return true;
+	}
+
+	void ResetFrontTransitionProgress(FactionID id)
+	{
+		auto it = this->records.find(id);
+		if (it != this->records.end()) it->second.front_transition_progress = 0;
+	}
+
 	bool ValidateFronts() const
 	{
 		for (const auto &[id, record] : this->records) {
-			if (!ValidFrontSupply(record.front_supply)) return false;
+			if (!ValidFrontSupply(record.front_supply) || record.front_transition_progress > FRONT_TRANSITION_MONTHS) return false;
 			if (record.front_partner == FactionID::Neutral) {
-				if (record.front_supply != FRONT_NOT_EVALUATED) return false;
+				if (record.front_supply != FRONT_NOT_EVALUATED || record.front_transition_progress != 0) return false;
 				continue;
 			}
 			const auto *partner = this->Find(record.front_partner);
 			if (record.front_partner == id || partner == nullptr || partner->front_partner != id) return false;
+			if (record.front_transition_progress != 0 && (record.front_supply != FRONT_MONTHLY_PACKAGES || partner->front_supply > 1)) return false;
 		}
 		return true;
 	}
@@ -264,6 +292,11 @@ public:
 	{
 		for (auto &[id, record] : this->records) {
 			if (record.front_partner != FactionID::Neutral) record.front_supply = RunFrontMonth(record.stockpile);
+		}
+		/* Evaluate only after every side has completed its supply accounting. */
+		for (auto &[id, record] : this->records) {
+			const auto *partner = this->Find(record.front_partner);
+			record.front_transition_progress = partner == nullptr ? 0 : NextFrontTransitionProgress(record.front_transition_progress, record.front_supply, partner->front_supply);
 		}
 	}
 
