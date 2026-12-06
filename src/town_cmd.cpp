@@ -77,6 +77,8 @@
 TownPool _town_pool("Town");
 INSTANTIATE_POOL_METHODS(Town)
 
+frontline::FactionCatalog frontline::_faction_catalog;
+
 
 TownKdtree _town_kdtree{};
 
@@ -3344,6 +3346,52 @@ CommandCost CmdExpandTown(DoCommandFlags flags, TownID town_id, uint32_t grow_am
 	return CommandCost();
 }
 
+/** Create a named faction in the offline scenario editor. */
+CommandCost CmdCreateFaction(DoCommandFlags flags, const std::string &name)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto &catalog = frontline::_faction_catalog;
+	auto id = catalog.FreeID();
+	if (!id.has_value() || !catalog.NameAvailable(name)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.Insert(*id, name);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
+/** Rename an existing faction; neutral is reserved. */
+CommandCost CmdRenameFaction(DoCommandFlags flags, uint16_t faction_id, const std::string &name)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto &catalog = frontline::_faction_catalog;
+	auto id = static_cast<frontline::FactionID>(faction_id);
+	if (catalog.Find(id) == nullptr || !catalog.NameAvailable(name, id)) return CMD_ERROR;
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.Rename(id, name);
+		InvalidateWindowClassesData(WindowClass::TownView);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
+/** Delete only an empty faction; prevents orphaned or silently reassigned towns. */
+CommandCost CmdDeleteFaction(DoCommandFlags flags, uint16_t faction_id)
+{
+	if (_game_mode != GameMode::Editor || _networking) return CMD_ERROR;
+	auto &catalog = frontline::_faction_catalog;
+	auto id = static_cast<frontline::FactionID>(faction_id);
+	if (catalog.Find(id) == nullptr) return CMD_ERROR;
+	for (const Town *town : Town::Iterate()) {
+		if (town->political_faction == id) return CMD_ERROR;
+	}
+	if (flags.Test(DoCommandFlag::Execute)) {
+		catalog.Remove(id);
+		InvalidateWindowData(WindowClass::TownDirectory, 0, TDIWD_FORCE_REBUILD);
+	}
+	return CommandCost();
+}
+
 /**
  * Set a town's political affiliation in the offline scenario editor.
  * @param flags Type of operation.
@@ -3358,7 +3406,7 @@ CommandCost CmdSetTownFaction(DoCommandFlags flags, TownID town_id, uint16_t fac
 	if (t == nullptr) return CMD_ERROR;
 
 	const auto faction = static_cast<frontline::FactionID>(faction_id);
-	if (!frontline::IsPrototypeFaction(faction)) return CMD_ERROR;
+	if (!frontline::_faction_catalog.Contains(faction)) return CMD_ERROR;
 
 	if (flags.Test(DoCommandFlag::Execute)) {
 		t->political_faction = faction;
