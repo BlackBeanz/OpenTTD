@@ -1006,12 +1006,12 @@ Money GetTransportedGoodsIncome(uint num_pieces, uint dist, uint16_t transit_per
 /** Credit strategic reserves only for the quantity actually accepted by this recipient.
  * The existing cargo settlement path is authoritative; transfers never reach this helper.
  */
-static void RecordFrontlineDelivery(const Town *town, CargoType cargo, uint accepted)
+static void RecordFrontlineDelivery(frontline::FactionID faction, CargoType cargo, uint accepted)
 {
-	if (town == nullptr || accepted == 0 || town->political_faction == frontline::FactionID::Neutral) return;
+	if (accepted == 0 || faction == frontline::FactionID::Neutral) return;
 	const auto &label = CargoSpec::Get(cargo)->label;
 	const std::string_view cargo_label(reinterpret_cast<const char *>(label.data()), label.size());
-	if (frontline::_faction_catalog.RecordDelivery(town->political_faction, cargo_label, accepted) != 0) {
+	if (frontline::_faction_catalog.RecordDelivery(faction, cargo_label, accepted) != 0) {
 		SetWindowDirty(WindowClass::TownDirectory, 0);
 	}
 }
@@ -1066,7 +1066,7 @@ static uint DeliverGoodsToIndustry(const Station *st, CargoType cargo_type, uint
 		accepted += amount;
 
 		/* Count each industry's accepted share, not the entire station delivery. */
-		RecordFrontlineDelivery(ind->town, cargo_type, amount);
+		if (ind->town != nullptr) RecordFrontlineDelivery(ind->town->political_faction, cargo_type, amount);
 
 		/* Update the cargo monitor. */
 		AddCargoDelivery(cargo_type, company, amount, {source, SourceType::Industry}, st, ind->index);
@@ -1096,8 +1096,11 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 	/* Give the goods to the industry. */
 	uint accepted_ind = DeliverGoodsToIndustry(st, cargo_type, num_pieces, src.type == SourceType::Industry ? src.ToIndustryID() : IndustryID::Invalid(), company->index);
 
-	/* If this cargo type is always accepted, accept all */
-	uint accepted_total = st->always_accepted.Test(cargo_type) ? num_pieces : accepted_ind;
+	/* Preserve ordinary industry priority. A designated warehouse receives the remaining eligible cargo. */
+	const uint accepted_warehouse = StationWarehouseAccepts(st, cargo_type) ? num_pieces - accepted_ind : 0;
+	const uint accepted_town = st->always_accepted.Test(cargo_type) ? num_pieces - accepted_ind - accepted_warehouse : 0;
+	const uint accepted_total = accepted_ind + accepted_warehouse + accepted_town;
+	RecordFrontlineDelivery(st->warehouse_faction, cargo_type, accepted_warehouse);
 
 	/* Update station statistics */
 	if (accepted_total > 0) {
@@ -1109,11 +1112,10 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 
 		/* Increase town's counter for town effects */
 		const CargoSpec *cs = CargoSpec::Get(cargo_type);
-		st->town->received[cs->town_acceptance_effect].new_act += accepted_total;
-		if (accepted_total - accepted_ind > 0) {
-			/* Cargo not delivered to an industry must go to the town. */
-			st->town->GetOrCreateCargoAccepted(cargo_type).history[THIS_MONTH].accepted += accepted_total - accepted_ind;
-			RecordFrontlineDelivery(st->town, cargo_type, accepted_total - accepted_ind);
+		st->town->received[cs->town_acceptance_effect].new_act += accepted_ind + accepted_town;
+		if (accepted_town > 0) {
+			st->town->GetOrCreateCargoAccepted(cargo_type).history[THIS_MONTH].accepted += accepted_town;
+			RecordFrontlineDelivery(st->town->political_faction, cargo_type, accepted_town);
 		}
 	}
 
@@ -1122,15 +1124,16 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 
 	/* Update the cargo monitor. Only count the amount not accepted by an industry, as DeliverGoodsToIndustry will
 	 * have updated the cargo monitor for that already. */
-	AddCargoDelivery(cargo_type, company->index, accepted_total - accepted_ind, src, st);
+	AddCargoDelivery(cargo_type, company->index, accepted_town, src, st);
 
 	/* Modify profit if a subsidy is in effect */
-	if (CheckSubsidised(cargo_type, company->index, src, st))  {
+	if (accepted_ind + accepted_town > 0 && CheckSubsidised(cargo_type, company->index, src, st)) {
+		const Money eligible_profit = accepted_warehouse == 0 ? profit : GetTransportedGoodsIncome(accepted_ind + accepted_town, distance, periods_in_transit, cargo_type);
 		switch (_settings_game.difficulty.subsidy_multiplier) {
-			case 0:  profit += profit >> 1; break;
-			case 1:  profit *= 2; break;
-			case 2:  profit *= 3; break;
-			default: profit *= 4; break;
+			case 0:  profit += eligible_profit >> 1; break;
+			case 1:  profit += eligible_profit; break;
+			case 2:  profit += eligible_profit * 2; break;
+			default: profit += eligible_profit * 3; break;
 		}
 	}
 
