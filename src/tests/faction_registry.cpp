@@ -183,3 +183,24 @@ TEST_CASE("Frontline faction identity - capital lifecycle")
 	catalog.Reset();
 	CHECK(catalog.Find(FactionID::NorthernFederation)->capital == NO_CAPITAL);
 }
+
+TEST_CASE("Frontline political territory - bounded nearest-town influence")
+{
+	using namespace frontline;
+	CHECK(TerritoryFromNearest(FactionID::NorthernFederation, 0) == FactionID::NorthernFederation);
+	CHECK(TerritoryFromNearest(FactionID::SouthernRepublic, TERRITORY_RADIUS) == FactionID::SouthernRepublic);
+	CHECK(TerritoryFromNearest(FactionID{64}, 12) == FactionID{64});
+	CHECK(TerritoryFromNearest(FactionID{64}, TERRITORY_RADIUS + 1) == FactionID::Neutral);
+	CHECK(TerritoryFromNearest(FactionID::Neutral, 0) == FactionID::Neutral);
+	CHECK(TerritoryFromNearest(FactionID::Neutral, TERRITORY_RADIUS) == FactionID::Neutral);
+}
+
+TEST_CASE("Frontline political territory - borders use faction identity")
+{
+	using namespace frontline;
+	CHECK_FALSE(IsPoliticalBorder(FactionID::Neutral, FactionID::Neutral));
+	CHECK_FALSE(IsPoliticalBorder(FactionID{3}, FactionID{3}));
+	CHECK(IsPoliticalBorder(FactionID{3}, FactionID::Neutral));
+	CHECK(IsPoliticalBorder(FactionID::Neutral, FactionID{3}));
+	CHECK(IsPoliticalBorder(FactionID{3}, FactionID{4}));
+}
