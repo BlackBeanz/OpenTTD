@@ -558,3 +558,58 @@ TEST_CASE("Frontline companies - political construction and local opinion")
 	CHECK(AllowsPoliticalConstruction(north, south, ConstructionPolicy::Tolerant, 400));
 	CHECK_FALSE(AllowsPoliticalConstruction(north, south, static_cast<ConstructionPolicy>(255), 1000));
 }
+
+TEST_CASE("Frontline transitions - sustained monthly advantage")
+{
+	using namespace frontline;
+	CHECK(NextFrontTransitionProgress(0, 4, 0) == 1);
+	CHECK(NextFrontTransitionProgress(1, 4, 1) == 2);
+	CHECK(NextFrontTransitionProgress(2, 4, 0) == FRONT_TRANSITION_MONTHS);
+	CHECK(NextFrontTransitionProgress(FRONT_TRANSITION_MONTHS, 4, 0) == FRONT_TRANSITION_MONTHS);
+	CHECK(NextFrontTransitionProgress(2, 4, 2) == 0);
+	CHECK(NextFrontTransitionProgress(2, 3, 0) == 0);
+	CHECK(NextFrontTransitionProgress(2, 4, 4) == 0);
+	CHECK(NextFrontTransitionProgress(2, 0, 4) == 0);
+	CHECK(NextFrontTransitionProgress(2, FRONT_NOT_EVALUATED, 0) == 0);
+	CHECK(NextFrontTransitionProgress(2, 4, FRONT_NOT_EVALUATED) == 0);
+}
+
+TEST_CASE("Frontline transitions - faction isolation, persistence and reset")
+{
+	using namespace frontline;
+	FactionCatalog catalog;
+	catalog.Reset();
+	const auto north = FactionID::NorthernFederation;
+	const auto south = FactionID::SouthernRepublic;
+	const auto third = FactionID{3};
+	REQUIRE(catalog.Insert(third, "Third State"));
+	REQUIRE(catalog.SetFront(north, south));
+	const Stockpile funded{0, 100, 0, 0, 0, 100, 100};
+	REQUIRE(catalog.RestoreStockpile(north, funded));
+	REQUIRE(catalog.RestoreStockpile(third, funded));
+	for (uint8_t month = 1; month <= FRONT_TRANSITION_MONTHS; ++month) {
+		catalog.AdvanceFrontMonth();
+		CHECK(catalog.Find(north)->front_transition_progress == month);
+		CHECK(catalog.Find(south)->front_transition_progress == 0);
+		CHECK(catalog.Find(third)->front_transition_progress == 0);
+	}
+	CHECK(catalog.ValidateFronts());
+	catalog.ResetFrontTransitionProgress(north);
+	CHECK(catalog.Find(north)->front_transition_progress == 0);
+	REQUIRE(catalog.RestoreFrontTransitionProgress(north, 2));
+	CHECK(catalog.ValidateFronts());
+	CHECK_FALSE(catalog.RestoreFrontTransitionProgress(north, FRONT_TRANSITION_MONTHS + 1));
+	REQUIRE(catalog.RestoreFrontTransitionProgress(south, 1));
+	CHECK_FALSE(catalog.ValidateFronts());
+	catalog.ResetFrontTransitionProgress(south);
+	REQUIRE(catalog.RestoreStockpile(south, funded));
+	catalog.AdvanceFrontMonth();
+	CHECK(catalog.Find(north)->front_transition_progress == 0);
+	CHECK(catalog.Find(south)->front_transition_progress == 0);
+	REQUIRE(catalog.SetFront(north, FactionID::Neutral));
+	CHECK(catalog.ValidateFronts());
+	CHECK(catalog.Find(north)->front_transition_progress == 0);
+	CHECK(catalog.Find(south)->front_transition_progress == 0);
+	REQUIRE(catalog.RestoreFrontTransitionProgress(third, 1));
+	CHECK_FALSE(catalog.ValidateFronts());
+}
