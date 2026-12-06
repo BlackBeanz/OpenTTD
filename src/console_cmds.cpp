@@ -135,8 +135,8 @@ static ConsoleFileList _console_file_list_heightmap{AbstractFileType::Heightmap,
 static bool ConAresTank(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
-		IConsolePrint(CC_HELP, "ares_tank [commission|retire <vehicle-id>]");
-		IConsolePrint(CC_HELP, "Lists tanks and available depot vehicles. Commissioning costs faction equipment.");
+		IConsolePrint(CC_HELP, "ares_tank [commission|repair|retire <vehicle-id>]");
+		IConsolePrint(CC_HELP, "Lists tanks and available depot vehicles. Commissioning uses Equipment. Repairs use Industrial Supplies.");
 		return true;
 	}
 	if (_game_mode != GameMode::Normal) {
@@ -161,12 +161,25 @@ static bool ConAresTank(std::span<std::string_view> argv)
 		if (!found) IConsolePrint(CC_DEFAULT, "No commissioned tanks or eligible depot vehicles.");
 		return true;
 	}
-	if (argv.size() != 3 || (argv[1] != "commission" && argv[1] != "retire")) return false;
+	if (argv.size() != 3 || (argv[1] != "commission" && argv[1] != "repair" && argv[1] != "retire")) return false;
 
 	const auto id = ParseInteger<uint32_t>(argv[2]);
 	RoadVehicle *vehicle = id.has_value() ? RoadVehicle::GetIfValid(VehicleID(*id)) : nullptr;
 	if (vehicle == nullptr || !vehicle->IsPrimaryVehicle() || vehicle->vehstatus.Test(VehState::Crashed) || !vehicle->IsStoppedInDepot()) {
 		IConsolePrint(CC_ERROR, "Choose a live road vehicle stopped in a depot.");
+		return true;
+	}
+
+	if (argv[1] == "repair") {
+		if (vehicle->ares_hull == 0) {
+			IConsolePrint(CC_ERROR, "That vehicle has no tank commission.");
+		} else if (vehicle->ares_hull == frontline::ARES_MAX_HULL) {
+			IConsolePrint(CC_DEFAULT, "Tank {} already has full hull.", vehicle->index);
+		} else if (const uint8_t repaired = frontline::RepairAresTank(*vehicle); repaired != 0) {
+			IConsolePrint(CC_DEFAULT, "Tank {} recovered {} hull ({}/{}).", vehicle->index, repaired, vehicle->ares_hull, frontline::ARES_MAX_HULL);
+		} else {
+			IConsolePrint(CC_ERROR, "Repairs require an affiliated faction with Industrial Supplies.");
+		}
 		return true;
 	}
 

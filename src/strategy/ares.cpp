@@ -7,6 +7,7 @@
 #include "faction.h"
 
 #include "../company_base.h"
+#include "../core/math_func.hpp"
 #include "../effectvehicle_func.h"
 #include "../news_func.h"
 #include "../openttd.h"
@@ -24,11 +25,38 @@ namespace frontline {
 static constexpr uint ARES_PULSE_TICKS = 24;
 static constexpr uint ARES_RANGE = 3;
 static constexpr uint ARES_DAMAGE = 25;
+static constexpr uint32_t ARES_HULL_PER_SUPPLY = 25;
 
 struct AresTank {
 	RoadVehicle *vehicle;
 	uint damage = 0;
 };
+
+/**
+ * Repair a live tank at a depot using the owning faction's Industrial Supplies.
+ * @return The number of hull points restored.
+ */
+uint8_t RepairAresTank(RoadVehicle &vehicle)
+{
+	if (_game_mode != GameMode::Normal || vehicle.ares_hull == 0 || vehicle.ares_hull >= ARES_MAX_HULL ||
+			!vehicle.IsPrimaryVehicle() || !vehicle.IsInDepot() || vehicle.vehstatus.Test(VehState::Crashed)) return 0;
+
+	const Company *company = Company::GetIfValid(vehicle.owner);
+	if (company == nullptr) return 0;
+	const auto *faction = _faction_catalog.Find(company->political_faction);
+	if (faction == nullptr) return 0;
+
+	const uint32_t missing_hull = ARES_MAX_HULL - vehicle.ares_hull;
+	const uint32_t available_supplies = faction->stockpile[static_cast<size_t>(Resource::IndustrialSupplies)];
+	const uint32_t supplies_used = std::min(available_supplies, CeilDiv(missing_hull, ARES_HULL_PER_SUPPLY));
+	if (supplies_used == 0 || !_faction_catalog.DebitResource(company->political_faction, Resource::IndustrialSupplies, supplies_used)) return 0;
+
+	const auto repaired = static_cast<uint8_t>(std::min(missing_hull, supplies_used * ARES_HULL_PER_SUPPLY));
+	vehicle.ares_hull += repaired;
+	SetWindowDirty(WindowClass::VehicleView, vehicle.index);
+	SetWindowDirty(WindowClass::TownDirectory, 0);
+	return repaired;
+}
 
 /** Resolve one volley after normal vehicle movement, using a snapshot of eligible tanks. */
 void AdvanceAresCombat()

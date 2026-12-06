@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "error.h"
 #include "roadveh.h"
+#include "strategy/ares.h"
 #include "ship.h"
 #include "spritecache.h"
 #include "timetable.h"
@@ -1615,6 +1616,7 @@ void VehicleEnterDepot(Vehicle *v)
 	v->cur_speed = 0;
 
 	VehicleServiceInDepot(v);
+	if (v->type == VehicleType::Road) frontline::RepairAresTank(*RoadVehicle::From(v));
 
 	/* Store that the vehicle entered a depot this tick */
 	VehicleEnteredDepotThisTick(v);
